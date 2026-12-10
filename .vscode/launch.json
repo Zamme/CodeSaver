@@ -1,0 +1,18 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Blazor WASM",
+            "type": "blazorwasm",
+            "request": "launch",
+            "preLaunchTask": "Blazor: Compilar",
+            "hosted": false,
+            "program": "${workspaceFolder}/bin/Debug/net10.0/CodeSaver.dll",
+            "cwd": "${workspaceFolder}",
+            "dotnetPath": "dotnet",
+            "browserLaunchLocation": "default",
+            "stopAtEntry": false,
+            "internalConsoleOptions": "openOnSessionStart"
+        }
+    ]
+}

@@ -1,0 +1,32 @@
+﻿@page "/"
+@inject NavigationManager NavigationManager
+
+<PageTitle>Menú Principal</PageTitle>
+
+<div class="menu-container">
+    <div class="menu-content">
+        <h1>Menú Principal</h1>
+        
+        <div class="buttons-group">
+            <button class="btn-menu" @onclick="HandleBoton1">
+                Detectar Codis
+            </button>
+            
+            <button class="btn-menu" @onclick="HandleBoton2">
+                Veure Guardats
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private void HandleBoton1()
+    {
+        NavigationManager.NavigateTo("/scanner");
+    }
+
+    private void HandleBoton2()
+    {
+        NavigationManager.NavigateTo("/CodisGuardats");
+    }
+}

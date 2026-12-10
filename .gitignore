@@ -1,0 +1,32 @@
+# Build results
+bin/
+obj/
+.vs/
+.vscode/.vscode
+
+# IDEs
+.idea/
+*.swp
+*.swo
+*~
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node (si se usa npm para frontend)
+node_modules/
+package-lock.json
+yarn.lock
+
+# Deployment
+publish/
+
+# Local environment variables
+.env
+.env.local
+
+# Rider
+.idea/
+*.sln.iml

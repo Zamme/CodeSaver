@@ -1,0 +1,76 @@
+@page "/CodisGuardats"
+@inject IJSRuntime JS
+
+<PageTitle>CodisGuardats</PageTitle>
+
+<div class="saved-codes-container">
+    <h1>CodisGuardats</h1>
+
+    @if (isLoading)
+    {
+        <p>Cargando códigos guardados...</p>
+    }
+    else if (!savedCodes.Any())
+    {
+        <p>No hay códigos guardados todavía.</p>
+    }
+    else
+    {
+        <div class="saved-codes-list">
+            @foreach (var savedCode in savedCodes)
+            {
+                <article class="saved-code-card">
+                    <h2>@savedCode.NumericValue</h2>
+                    <img src="@savedCode.BarcodeDataUrl" alt="@($"Código de barras {savedCode.NumericValue}")" />
+                    <p class="saved-code-date">Guardado: @FormatSavedDate(savedCode.SavedAt)</p>
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private readonly List<SavedCodeItem> savedCodes = [];
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSavedCodesAsync();
+    }
+
+    private async Task LoadSavedCodesAsync()
+    {
+        try
+        {
+            var codes = await JS.InvokeAsync<List<SavedCodeItem>>("codeSaverSavedCodes.getCodes");
+            savedCodes.Clear();
+            savedCodes.AddRange(codes.Where(code =>
+                !string.IsNullOrWhiteSpace(code.NumericValue) &&
+                !string.IsNullOrWhiteSpace(code.BarcodeDataUrl)));
+        }
+        catch (JSException)
+        {
+            savedCodes.Clear();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static string FormatSavedDate(string? savedAt)
+    {
+        return DateTime.TryParse(savedAt, out var date)
+            ? date.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+            : "Fecha no disponible";
+    }
+
+    private sealed class SavedCodeItem
+    {
+        public string NumericValue { get; set; } = string.Empty;
+
+        public string BarcodeDataUrl { get; set; } = string.Empty;
+
+        public string? SavedAt { get; set; }
+    }
+}

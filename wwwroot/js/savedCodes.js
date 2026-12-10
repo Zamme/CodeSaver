@@ -1,0 +1,94 @@
+window.codeSaverSavedCodes = (() => {
+    const storageKey = "codesaver.saved.codes.v1";
+    let jsBarcodePromise;
+
+    function readCodes() {
+        const rawData = window.localStorage.getItem(storageKey);
+        if (!rawData) {
+            return [];
+        }
+
+        try {
+            const parsedData = JSON.parse(rawData);
+            return Array.isArray(parsedData) ? parsedData : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function writeCodes(codes) {
+        window.localStorage.setItem(storageKey, JSON.stringify(codes));
+    }
+
+    function isNumericCode(value) {
+        return typeof value === "string" && /^\d+$/.test(value);
+    }
+
+    async function ensureJsBarcodeLoaded() {
+        if (window.JsBarcode) {
+            return;
+        }
+
+        if (!jsBarcodePromise) {
+            jsBarcodePromise = new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js";
+                script.async = true;
+                script.onload = () => resolve();
+                script.onerror = () => reject(new Error("No se pudo cargar la librería para generar código de barras."));
+                document.head.appendChild(script);
+            });
+        }
+
+        await jsBarcodePromise;
+
+        if (!window.JsBarcode) {
+            throw new Error("No se pudo inicializar la librería de código de barras.");
+        }
+    }
+
+    async function buildBarcodeDataUrl(numericCode) {
+        await ensureJsBarcodeLoaded();
+        const canvas = document.createElement("canvas");
+        window.JsBarcode(canvas, numericCode, {
+            format: "CODE128",
+            displayValue: false,
+            margin: 8,
+            width: 2,
+            height: 72
+        });
+
+        return canvas.toDataURL("image/png");
+    }
+
+    async function saveFromScan(numericCode) {
+        if (!isNumericCode(numericCode)) {
+            throw new Error("Solo se pueden guardar códigos numéricos.");
+        }
+
+        const code = numericCode.trim();
+        const codes = readCodes();
+        if (codes.some(item => item.numericValue === code)) {
+            return false;
+        }
+
+        const barcodeDataUrl = await buildBarcodeDataUrl(code);
+        codes.unshift({
+            numericValue: code,
+            barcodeDataUrl,
+            savedAt: new Date().toISOString()
+        });
+
+        writeCodes(codes);
+        return true;
+    }
+
+    function getCodes() {
+        return readCodes();
+    }
+
+    return {
+        saveFromScan,
+        getCodes
+    };
+})();
