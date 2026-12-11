@@ -1,18 +1,18 @@
 @page "/CodisGuardats"
 @inject IJSRuntime JS
 
-<PageTitle>CodisGuardats</PageTitle>
+<PageTitle>Veure Guardats</PageTitle>
 
 <div class="saved-codes-container">
-    <h1>CodisGuardats</h1>
+    <h1>Veure Guardats</h1>
 
     @if (isLoading)
     {
-        <p>Cargando códigos guardados...</p>
+        <p>Carregant codis guardats...</p>
     }
     else if (!savedCodes.Any())
     {
-        <p>No hay códigos guardados todavía.</p>
+        <p>No hi ha codis guardats encara.</p>
     }
     else
     {
@@ -21,8 +21,8 @@
             {
                 <article class="saved-code-card">
                     <h2>@savedCode.NumericValue</h2>
-                    <img src="@savedCode.BarcodeDataUrl" alt="@($"Código de barras {savedCode.NumericValue}")" />
-                    <p class="saved-code-date">Guardado: @FormatSavedDate(savedCode.SavedAt)</p>
+                    <img src="@savedCode.BarcodeDataUrl" alt="@($"Codi de barres {savedCode.NumericValue}")" />
+                    <p class="saved-code-date">Guardat: @FormatSavedDate(savedCode.SavedAt)</p>
                 </article>
             }
         </div>
@@ -62,7 +62,7 @@
     {
         return DateTime.TryParse(savedAt, out var date)
             ? date.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
-            : "Fecha no disponible";
+            : "Data no disponible";
     }
 
     private sealed class SavedCodeItem

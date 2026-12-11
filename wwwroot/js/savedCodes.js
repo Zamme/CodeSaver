@@ -20,8 +20,8 @@ window.codeSaverSavedCodes = (() => {
         window.localStorage.setItem(storageKey, JSON.stringify(codes));
     }
 
-    function isNumericCode(value) {
-        return typeof value === "string" && /^\d+$/.test(value);
+    function isAlphanumericCode(value) {
+        return typeof value === "string" && /^[a-zA-Z0-9]+$/.test(value);
     }
 
     async function ensureJsBarcodeLoaded() {
@@ -62,8 +62,8 @@ window.codeSaverSavedCodes = (() => {
     }
 
     async function saveFromScan(numericCode) {
-        if (!isNumericCode(numericCode)) {
-            throw new Error("Solo se pueden guardar códigos numéricos.");
+        if (!isAlphanumericCode(numericCode)) {
+            throw new Error("Solo se pueden guardar códigos alfanuméricos.");
         }
 
         const code = numericCode.trim();

@@ -3,31 +3,39 @@
 @inject IJSRuntime JS
 @inject NavigationManager NavigationManager
 
-<PageTitle>Escáner</PageTitle>
+<PageTitle>Escàner</PageTitle>
 
 <div class="scanner-container">
     @if (showPermissionPopup)
     {
         <div class="scanner-permission-overlay" role="dialog" aria-modal="true" aria-labelledby="cameraPermissionTitle">
             <div class="scanner-permission-popup">
-                <h2 id="cameraPermissionTitle">Permiso de cámara</h2>
-                <p>Para escanear códigos de barras necesitamos acceso a la cámara.</p>
+                <h2 id="cameraPermissionTitle">Permís de càmera</h2>
+                <p>Per escanejar codis de barres necessitem accés a la càmera.</p>
                 <div class="scanner-permission-actions">
-                    <button class="btn btn-primary" @onclick="RequestCameraPermissionAsync">Permitir cámara</button>
-                    <button class="btn btn-outline-secondary" @onclick="DismissPermissionPopup">Ahora no</button>
+                    <button class="btn btn-primary" @onclick="RequestCameraPermissionAsync">Permetre càmera</button>
+                    <button class="btn btn-outline-secondary" @onclick="DismissPermissionPopup">Ara no</button>
                 </div>
             </div>
         </div>
     }
 
-    <h1>Escáner de códigos de barras</h1>
-    <p>Usa la cámara trasera en móvil o la webcam en ordenador para detectar códigos.</p>
-    <button class="btn btn-link scanner-saved-link" @onclick="GoToSavedCodes">Ir a CodisGuardats</button>
+    @if (!string.IsNullOrEmpty(notificationMessage))
+    {
+        <div class="scanner-notification @notificationClass" role="alert">
+            <span class="scanner-notification-icon">✓</span>
+            <span class="scanner-notification-text">@notificationMessage</span>
+        </div>
+    }
+
+    <h1>Escàner de codis de barres</h1>
+    <p>Usa la càmera trasera en mòbil o la webcam en ordinador per detectar codis.</p>
+    <button class="btn btn-link scanner-saved-link" @onclick="GoToSavedCodes">Anar a Veure Guardats</button>
 
     <div class="scanner-camera-selector">
-        <label for="cameraSelector">Cámara</label>
+        <label for="cameraSelector">Càmera</label>
         <select id="cameraSelector" class="form-select" value="@selectedDeviceId" @onchange="OnCameraChangedAsync" disabled="@(cameraDevices.Count == 0)">
-            <option value="">Selección automática</option>
+            <option value="">Selecció automàtica</option>
             @foreach (var device in cameraDevices)
             {
                 <option value="@device.DeviceId">@device.Label</option>
@@ -42,27 +50,27 @@
     @if (detectedCodes.Count > 0)
     {
         <div class="scanner-results">
-            <h2>Códigos detectados</h2>
+            <h2>Codis detectats</h2>
             <ul>
                 @foreach (var detectedCode in detectedCodes)
                 {
                     <li class="scanner-result-item">
                         <div>
-                            <strong>Leído:</strong> @detectedCode.RawValue
+                            <strong>Llegit:</strong> @detectedCode.RawValue
                             @if (detectedCode.NumericValue is not null)
                             {
-                                <span class="scanner-numeric-code"> · Numérico: @detectedCode.NumericValue</span>
+                                <span class="scanner-numeric-code"> · Alfanumèric: @detectedCode.NumericValue</span>
                             }
                         </div>
                         @if (detectedCode.NumericValue is not null)
                         {
                             <button class="btn btn-sm btn-success" @onclick="() => SaveDetectedCodeAsync(detectedCode)">
-                                @(detectedCode.IsSaved ? "Guardado" : "Guardar código")
+                                @(detectedCode.IsSaved ? "Guardat" : "Guardar codi")
                             </button>
                         }
                         else
                         {
-                            <span class="scanner-non-numeric">No se puede guardar (no es numérico).</span>
+                            <span class="scanner-non-numeric">No es pot guardar (no és alfanumèric).</span>
                         }
                     </li>
                 }
@@ -76,10 +84,13 @@
     private readonly List<DetectedCode> detectedCodes = [];
     private readonly List<CameraDevice> cameraDevices = [];
     private readonly HashSet<string> savedNumericCodes = [];
-    private string statusMessage = "Pulsa en \"Permitir cámara\" para iniciar el escáner.";
+    private string statusMessage = "Prem en \"Permetre càmera\" per iniciar l'escàner.";
     private string? selectedDeviceId;
     private bool scannerStarted;
     private bool showPermissionPopup = true;
+    private string? notificationMessage;
+    private string notificationClass = "success";
+    private CancellationTokenSource? notificationCts;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -135,7 +146,7 @@
         catch (JSException exception)
         {
             scannerStarted = false;
-            statusMessage = $"No se pudo iniciar el escáner: {exception.Message}";
+            statusMessage = $"No es va poder iniciar l'escàner: {exception.Message}";
             StateHasChanged();
             return false;
         }
@@ -177,6 +188,7 @@
             detectedCodes.RemoveAt(detectedCodes.Count - 1);
         }
 
+        ShowNotification($"Codi detectat: {value}");
         StateHasChanged();
     }
 
@@ -185,6 +197,28 @@
     {
         statusMessage = value;
         StateHasChanged();
+    }
+
+    private void ShowNotification(string message)
+    {
+        notificationMessage = message;
+        notificationClass = "success";
+        
+        notificationCts?.Cancel();
+        notificationCts = new CancellationTokenSource();
+        
+        _ = HideNotificationAsync(notificationCts.Token);
+    }
+
+    private async Task HideNotificationAsync(CancellationToken cancellationToken)
+    {
+        await Task.Delay(3000, cancellationToken);
+        
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            notificationMessage = null;
+            StateHasChanged();
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -200,6 +234,8 @@
             }
         }
 
+        notificationCts?.Cancel();
+        notificationCts?.Dispose();
         dotNetReference?.Dispose();
     }
 
@@ -219,12 +255,12 @@
             }
 
             detectedCode.IsSaved = true;
-            statusMessage = "Código guardado correctamente.";
+            statusMessage = "Codi guardat correctament.";
             StateHasChanged();
         }
         catch (JSException exception)
         {
-            statusMessage = $"No se pudo guardar el código: {exception.Message}";
+            statusMessage = $"No es va poder guardar el codi: {exception.Message}";
             StateHasChanged();
         }
     }
@@ -255,7 +291,7 @@
     private static string? NormalizeNumericCode(string value)
     {
         var candidate = value.Trim();
-        return candidate.All(char.IsDigit) ? candidate : null;
+        return candidate.Length > 0 && candidate.All(c => char.IsLetterOrDigit(c)) ? candidate : null;
     }
 
     private void GoToSavedCodes()

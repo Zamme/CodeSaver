@@ -1,7 +1,7 @@
 ﻿<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
         <a class="navbar-brand" href="">CodeSaver</a>
-        <button title="Navigation menu" class="navbar-toggler" @onclick="ToggleNavMenu">
+        <button title="Menú de navegació" class="navbar-toggler" @onclick="ToggleNavMenu">
             <span class="navbar-toggler-icon"></span>
         </button>
     </div>
@@ -15,8 +15,13 @@
             </NavLink>
         </div>
         <div class="nav-item px-3">
+            <NavLink class="nav-link" href="Scanner">
+                <span class="bi bi-upc-scan-nav-menu" aria-hidden="true"></span> Detectar Codis
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
             <NavLink class="nav-link" href="CodisGuardats">
-                <span class="bi bi-upc-scan-nav-menu" aria-hidden="true"></span> CodisGuardats
+                <span class="bi bi-upc-scan-nav-menu" aria-hidden="true"></span> Veure Guardats
             </NavLink>
         </div>
     </nav>
