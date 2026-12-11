@@ -64,6 +64,16 @@ La app quedará en:
 https://<tu-usuario>.github.io/<nombre-del-repo>/
 ```
 
+Para este repositorio (`Zamme/CodeSaver`), la URL esperada es:
+
+```
+https://zamme.github.io/CodeSaver/
+```
+
+Notas:
+- El primer despliegue puede tardar 1-3 minutos.
+- El workflow crea `.nojekyll` y `404.html` automáticamente para que Blazor WebAssembly funcione correctamente en GitHub Pages (incluyendo rutas internas).
+
 ## Acceder a la aplicación
 
 Una vez ejecutada, abre tu navegador en:
