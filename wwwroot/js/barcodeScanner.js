@@ -6,11 +6,13 @@ window.codeSaverScanner = (() => {
     let zxingReader;
     let zxingControls;
     let scanning = false;
-    let lastDetectedValue = "";
-    let lastDetectedAt = 0;
+    let lastDetectedValues = new Map();
+    let pendingDetections = [];
+    let detectionTimeout = null;
     let zxingScriptPromise;
 
     const detectionCooldownMs = 1200;
+    const groupingWindowMs = 300;
 
     async function requestRearCameraStream(preferredDeviceId) {
         const constraints = [];
@@ -163,14 +165,7 @@ window.codeSaverScanner = (() => {
                             return;
                         }
 
-                        const now = Date.now();
-                        if (rawValue === lastDetectedValue && now - lastDetectedAt < detectionCooldownMs) {
-                            return;
-                        }
-
-                        lastDetectedValue = rawValue;
-                        lastDetectedAt = now;
-                        await dotNetReference.invokeMethodAsync("OnBarcodesDetected", [rawValue]);
+                        addPendingDetection(rawValue);
                         return;
                     }
 
@@ -184,12 +179,38 @@ window.codeSaverScanner = (() => {
         }
     }
 
+    async function flushPendingDetections() {
+        if (pendingDetections.length > 0) {
+            const uniqueValues = [...new Set(pendingDetections)];
+            await dotNetReference.invokeMethodAsync("OnBarcodesDetected", uniqueValues);
+            pendingDetections = [];
+        }
+        detectionTimeout = null;
+    }
+
+    function addPendingDetection(value) {
+        const now = Date.now();
+        const lastDetection = lastDetectedValues.get(value) || 0;
+
+        if (now - lastDetection < detectionCooldownMs) {
+            return;
+        }
+
+        lastDetectedValues.set(value, now);
+        pendingDetections.push(value);
+
+        if (detectionTimeout) {
+            clearTimeout(detectionTimeout);
+        }
+
+        detectionTimeout = setTimeout(flushPendingDetections, groupingWindowMs);
+    }
+
     async function scanLoop() {
         while (scanning) {
             if (videoElement.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
                 try {
                     const barcodes = await detector.detect(videoElement);
-                    const detectedValues = [];
 
                     for (const barcode of barcodes) {
                         const rawValue = barcode.rawValue?.trim();
@@ -197,18 +218,7 @@ window.codeSaverScanner = (() => {
                             continue;
                         }
 
-                        const now = Date.now();
-                        if (rawValue === lastDetectedValue && now - lastDetectedAt < detectionCooldownMs) {
-                            continue;
-                        }
-
-                        lastDetectedValue = rawValue;
-                        lastDetectedAt = now;
-                        detectedValues.push(rawValue);
-                    }
-
-                    if (detectedValues.length > 0) {
-                        await dotNetReference.invokeMethodAsync("OnBarcodesDetected", detectedValues);
+                        addPendingDetection(rawValue);
                     }
                 } catch (error) {
                     const detail = error instanceof Error ? error.message : "error desconegut";
@@ -274,6 +284,11 @@ window.codeSaverScanner = (() => {
     function stop() {
         scanning = false;
 
+        if (detectionTimeout) {
+            clearTimeout(detectionTimeout);
+            detectionTimeout = null;
+        }
+
         if (zxingControls?.stop) {
             zxingControls.stop();
         }
@@ -299,8 +314,8 @@ window.codeSaverScanner = (() => {
         dotNetReference = undefined;
         zxingReader = undefined;
         zxingControls = undefined;
-        lastDetectedValue = "";
-        lastDetectedAt = 0;
+        lastDetectedValues.clear();
+        pendingDetections = [];
     }
 
     return {

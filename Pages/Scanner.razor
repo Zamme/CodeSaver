@@ -72,15 +72,13 @@
                                                     <span class="scanner-numeric-code"> · Alfanumèric: @detectedCode.NumericValue</span>
                                                 }
                                             </div>
-                                            @if (detectedCode.NumericValue is not null)
+                                            @if (detectedCode.NumericValue is not null && detectedCode.IsSaved)
                                             {
-                                                <button class="btn btn-sm btn-success" @onclick="() => SaveDetectedCodeAsync(detectedCode)">
-                                                    @(detectedCode.IsSaved ? "Guardat" : "Guardar codi")
-                                                </button>
+                                                <span class="scanner-saved-badge">✓ Guardat</span>
                                             }
-                                            else
+                                            else if (detectedCode.NumericValue is null)
                                             {
-                                                <span class="scanner-non-numeric">No es pot guardar (no és alfanumèric).</span>
+                                                <span class="scanner-non-numeric">No és alfanumèric.</span>
                                             }
                                         </div>
                                         @if (!string.IsNullOrEmpty(detectedCode.BarcodeDataUrl))
@@ -93,12 +91,6 @@
                                 </div>
                             }
                         </div>
-                        @if (codeGroup.Count > 1)
-                        {
-                            <button class="btn btn-sm btn-success btn-save-group" @onclick="() => SaveCodeGroupAsync(codeGroup)">
-                                Guardar tots els @codeGroup.Count codis
-                            </button>
-                        }
                     </div>
                 }
             </div>
@@ -203,6 +195,7 @@
         }
 
         var detectedCodesList = new List<DetectedCode>();
+        int savedCount = 0;
 
         foreach (var value in values)
         {
@@ -213,12 +206,29 @@
 
             var numericValue = NormalizeNumericCode(value);
             var barcodeDataUrl = string.Empty;
+            bool isSaved = false;
 
             if (numericValue is not null)
             {
                 try
                 {
                     barcodeDataUrl = await JS.InvokeAsync<string>("codeSaverSavedCodes.buildBarcodeDataUrl", numericValue);
+                    
+                    // Guardar automáticamente el código
+                    if (!savedNumericCodes.Contains(numericValue))
+                    {
+                        var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", numericValue);
+                        if (wasSaved)
+                        {
+                            savedNumericCodes.Add(numericValue);
+                            isSaved = true;
+                            savedCount++;
+                        }
+                    }
+                    else
+                    {
+                        isSaved = true;
+                    }
                 }
                 catch (JSException)
                 {
@@ -231,7 +241,7 @@
                 RawValue = value,
                 NumericValue = numericValue,
                 BarcodeDataUrl = barcodeDataUrl,
-                IsSaved = numericValue is not null && savedNumericCodes.Contains(numericValue)
+                IsSaved = isSaved
             });
         }
 
@@ -246,9 +256,10 @@
             }
 
             var message = detectedCodesList.Count > 1
-                ? $"Detectats {detectedCodesList.Count} codis"
-                : $"Codi detectat: {detectedCodesList[0].RawValue}";
+                ? $"Detectats i guardats {savedCount}/{detectedCodesList.Count} codis"
+                : $"Codi detectat i guardat: {detectedCodesList[0].RawValue}";
             ShowNotification(message);
+            statusMessage = "Escaneant...";
             StateHasChanged();
         }
     }
@@ -298,70 +309,6 @@
         notificationCts?.Cancel();
         notificationCts?.Dispose();
         dotNetReference?.Dispose();
-    }
-
-    private async Task SaveDetectedCodeAsync(DetectedCode detectedCode)
-    {
-        if (detectedCode.NumericValue is null || detectedCode.IsSaved)
-        {
-            return;
-        }
-
-        try
-        {
-            var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", detectedCode.NumericValue);
-            if (wasSaved)
-            {
-                savedNumericCodes.Add(detectedCode.NumericValue);
-            }
-
-            detectedCode.IsSaved = true;
-            statusMessage = "Codi guardat correctament.";
-            StateHasChanged();
-        }
-        catch (JSException exception)
-        {
-            statusMessage = $"No es va poder guardar el codi: {exception.Message}";
-            StateHasChanged();
-        }
-    }
-
-    private async Task SaveCodeGroupAsync(DetectedCodeGroup codeGroup)
-    {
-        var unsavedCodes = codeGroup.Where(code => code.NumericValue is not null && !code.IsSaved).ToList();
-        
-        if (unsavedCodes.Count == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            int savedCount = 0;
-            foreach (var code in unsavedCodes)
-            {
-                if (code.NumericValue is null)
-                {
-                    continue;
-                }
-
-                var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", code.NumericValue);
-                if (wasSaved)
-                {
-                    savedNumericCodes.Add(code.NumericValue);
-                    code.IsSaved = true;
-                    savedCount++;
-                }
-            }
-
-            statusMessage = $"S'han guardat {savedCount} codis correctament.";
-            StateHasChanged();
-        }
-        catch (JSException exception)
-        {
-            statusMessage = $"No es van poder guardar els codis: {exception.Message}";
-            StateHasChanged();
-        }
     }
 
     private async Task LoadSavedCodesAsync()
