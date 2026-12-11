@@ -3,6 +3,13 @@
     margin: 0 auto;
 }
 
+.actions-bar {
+    margin-bottom: 1.5rem;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
 .saved-codes-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -15,6 +22,8 @@
     border-radius: 12px;
     padding: 1rem;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    display: flex;
+    flex-direction: column;
 }
 
 .saved-code-card h2 {
@@ -32,7 +41,12 @@
 }
 
 .saved-code-date {
-    margin: 0;
+    margin: 0 0 0.75rem 0;
     font-size: 0.9rem;
     color: #555;
+}
+
+.saved-code-card button {
+    align-self: flex-start;
+    margin-top: auto;
 }

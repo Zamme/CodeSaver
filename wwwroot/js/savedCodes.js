@@ -35,7 +35,7 @@ window.codeSaverSavedCodes = (() => {
                 script.src = "https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js";
                 script.async = true;
                 script.onload = () => resolve();
-                script.onerror = () => reject(new Error("No se pudo cargar la librería para generar código de barras."));
+                script.onerror = () => reject(new Error("No s'ha pogut carregar la llibreria per generar el codi de barres."));
                 document.head.appendChild(script);
             });
         }
@@ -43,7 +43,7 @@ window.codeSaverSavedCodes = (() => {
         await jsBarcodePromise;
 
         if (!window.JsBarcode) {
-            throw new Error("No se pudo inicializar la librería de código de barras.");
+            throw new Error("No s'ha pogut inicialitzar la llibreria de codi de barres.");
         }
     }
 
@@ -63,7 +63,7 @@ window.codeSaverSavedCodes = (() => {
 
     async function saveFromScan(numericCode) {
         if (!isAlphanumericCode(numericCode)) {
-            throw new Error("Solo se pueden guardar códigos alfanuméricos.");
+            throw new Error("Només es poden guardar codis alfanumèrics.");
         }
 
         const code = numericCode.trim();
@@ -87,8 +87,22 @@ window.codeSaverSavedCodes = (() => {
         return readCodes();
     }
 
+    function deleteCode(numericValue) {
+        const codes = readCodes();
+        const filteredCodes = codes.filter(item => item.numericValue !== numericValue);
+        writeCodes(filteredCodes);
+        return filteredCodes.length < codes.length;
+    }
+
+    function deleteAllCodes() {
+        writeCodes([]);
+    }
+
     return {
         saveFromScan,
-        getCodes
+        getCodes,
+        deleteCode,
+        deleteAllCodes,
+        buildBarcodeDataUrl
     };
 })();

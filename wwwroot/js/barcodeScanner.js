@@ -38,7 +38,7 @@ window.codeSaverScanner = (() => {
         }
 
         const detail = lastError instanceof Error ? ` ${lastError.message}` : "";
-        throw new Error(`No se pudo acceder a la cámara del dispositivo.${detail}`);
+        throw new Error(`No s'ha pogut accedir a la càmera del dispositiu.${detail}`);
     }
 
     async function ensureZxingLoaded() {
@@ -52,7 +52,7 @@ window.codeSaverScanner = (() => {
                 script.src = "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js";
                 script.async = true;
                 script.onload = () => resolve();
-                script.onerror = () => reject(new Error("No se pudo cargar el lector de códigos para webcam."));
+                script.onerror = () => reject(new Error("No s'ha pogut carregar el lector de codis per a la webcam."));
                 document.head.appendChild(script);
             });
         }
@@ -60,7 +60,7 @@ window.codeSaverScanner = (() => {
         await zxingScriptPromise;
 
         if (!window.ZXing?.BrowserMultiFormatReader) {
-            throw new Error("No se pudo inicializar el lector de códigos para webcam.");
+            throw new Error("No s'ha pogut inicialitzar el lector de codis per a la webcam.");
         }
     }
 
@@ -85,7 +85,7 @@ window.codeSaverScanner = (() => {
             return await reader.getVideoInputDevices();
         }
 
-        throw new Error("No se pudo listar cámaras/webcams disponibles.");
+        throw new Error("No s'han pogut llistar les càmeres/webcams disponibles.");
     }
 
     async function getVideoInputDevicesFromBrowser() {
@@ -119,7 +119,7 @@ window.codeSaverScanner = (() => {
         }
 
         const detail = lastError instanceof Error ? ` ${lastError.message}` : "";
-        throw new Error(`No se pudo acceder a la cámara/webcam.${detail}`);
+        throw new Error(`No s'ha pogut accedir a la càmera/webcam.${detail}`);
     }
 
     async function startWithZxing(preferredDeviceId) {
@@ -148,10 +148,10 @@ window.codeSaverScanner = (() => {
 
         if (!deviceId) {
             stopPermissionStream();
-            throw new Error("No se detectó ninguna cámara/webcam disponible.");
+            throw new Error("No s'ha detectat cap càmera/webcam disponible.");
         }
 
-        await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escaneando con webcam...");
+        await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escanejant amb webcam...");
         try {
             zxingControls = await zxingReader.decodeFromVideoDevice(
                 deviceId,
@@ -170,12 +170,12 @@ window.codeSaverScanner = (() => {
 
                         lastDetectedValue = rawValue;
                         lastDetectedAt = now;
-                        await dotNetReference.invokeMethodAsync("OnBarcodeDetected", rawValue);
+                        await dotNetReference.invokeMethodAsync("OnBarcodesDetected", [rawValue]);
                         return;
                     }
 
                     if (error && window.ZXing?.NotFoundException && !(error instanceof window.ZXing.NotFoundException)) {
-                        await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escaneando con webcam...");
+                        await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escanejant amb webcam...");
                     }
                 }
             );
@@ -189,6 +189,7 @@ window.codeSaverScanner = (() => {
             if (videoElement.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
                 try {
                     const barcodes = await detector.detect(videoElement);
+                    const detectedValues = [];
 
                     for (const barcode of barcodes) {
                         const rawValue = barcode.rawValue?.trim();
@@ -203,11 +204,15 @@ window.codeSaverScanner = (() => {
 
                         lastDetectedValue = rawValue;
                         lastDetectedAt = now;
-                        await dotNetReference.invokeMethodAsync("OnBarcodeDetected", rawValue);
+                        detectedValues.push(rawValue);
+                    }
+
+                    if (detectedValues.length > 0) {
+                        await dotNetReference.invokeMethodAsync("OnBarcodesDetected", detectedValues);
                     }
                 } catch (error) {
-                    const detail = error instanceof Error ? error.message : "error desconocido";
-                    await dotNetReference.invokeMethodAsync("OnScannerStatus", `Error al detectar códigos: ${detail}`);
+                    const detail = error instanceof Error ? error.message : "error desconegut";
+                    await dotNetReference.invokeMethodAsync("OnScannerStatus", `Error en detectar codis: ${detail}`);
                 }
             }
 
@@ -238,7 +243,7 @@ window.codeSaverScanner = (() => {
 
     async function start(videoId, reference, preferredDeviceId) {
         if (!navigator.mediaDevices?.getUserMedia) {
-            throw new Error("Este navegador no soporta acceso a cámara.");
+            throw new Error("Aquest navegador no admet l'accés a la càmera.");
         }
 
         if (scanning) {
@@ -247,7 +252,7 @@ window.codeSaverScanner = (() => {
 
         videoElement = document.getElementById(videoId);
         if (!(videoElement instanceof HTMLVideoElement)) {
-            throw new Error("No se encontró el elemento de video del escáner.");
+            throw new Error("No s'ha trobat l'element de vídeo de l'escàner.");
         }
 
         dotNetReference = reference;
@@ -258,7 +263,7 @@ window.codeSaverScanner = (() => {
             detector = new BarcodeDetector();
             videoElement.srcObject = stream;
             await videoElement.play();
-            await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escaneando...");
+            await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escanejant...");
             scanLoop();
             return;
         }

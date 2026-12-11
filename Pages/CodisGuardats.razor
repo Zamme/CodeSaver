@@ -16,6 +16,9 @@
     }
     else
     {
+        <div class="actions-bar">
+            <button class="btn btn-danger btn-sm" @onclick="DeleteAllCodesAsync">Borrar tots</button>
+        </div>
         <div class="saved-codes-list">
             @foreach (var savedCode in savedCodes)
             {
@@ -23,6 +26,7 @@
                     <h2>@savedCode.NumericValue</h2>
                     <img src="@savedCode.BarcodeDataUrl" alt="@($"Codi de barres {savedCode.NumericValue}")" />
                     <p class="saved-code-date">Guardat: @FormatSavedDate(savedCode.SavedAt)</p>
+                    <button class="btn btn-danger btn-sm" @onclick="() => DeleteCodeAsync(savedCode.NumericValue)">Borrar</button>
                 </article>
             }
         </div>
@@ -55,6 +59,35 @@
         finally
         {
             isLoading = false;
+        }
+    }
+
+    private async Task DeleteCodeAsync(string numericValue)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("codeSaverSavedCodes.deleteCode", numericValue);
+            await LoadSavedCodesAsync();
+        }
+        catch (JSException ex)
+        {
+            Console.WriteLine($"Error al borrar el codi: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteAllCodesAsync()
+    {
+        if (await JS.InvokeAsync<bool>("confirm", "Estàs segur que vols borrar tots els codis guardats?"))
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("codeSaverSavedCodes.deleteAllCodes");
+                await LoadSavedCodesAsync();
+            }
+            catch (JSException ex)
+            {
+                Console.WriteLine($"Error al borrar tots els codis: {ex.Message}");
+            }
         }
     }
 
