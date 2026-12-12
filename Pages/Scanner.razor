@@ -43,7 +43,10 @@
         </select>
     </div>
 
-    <video id="scanner-video" class="scanner-video" autoplay playsinline muted></video>
+    <div class="scanner-video-container">
+        <video id="scanner-video" class="scanner-video" autoplay playsinline muted></video>
+        <canvas id="scanner-canvas" class="scanner-canvas"></canvas>
+    </div>
 
     <p class="scanner-status">@statusMessage</p>
 
@@ -187,81 +190,64 @@
     }
 
     [JSInvokable]
-    public async Task OnBarcodesDetected(List<string> values)
+    public async Task OnBarcodeDetected(string value)
     {
-        if (values is null || values.Count == 0)
+        if (string.IsNullOrWhiteSpace(value) || detectedCodes.Any(group => group.Any(code => code.RawValue == value)))
         {
             return;
         }
 
-        var detectedCodesList = new List<DetectedCode>();
-        int savedCount = 0;
+        var numericValue = NormalizeNumericCode(value);
+        var barcodeDataUrl = string.Empty;
+        bool isSaved = false;
 
-        foreach (var value in values)
+        if (numericValue is not null)
         {
-            if (string.IsNullOrWhiteSpace(value) || detectedCodes.Any(group => group.Any(code => code.RawValue == value)))
+            try
             {
-                continue;
-            }
-
-            var numericValue = NormalizeNumericCode(value);
-            var barcodeDataUrl = string.Empty;
-            bool isSaved = false;
-
-            if (numericValue is not null)
-            {
-                try
+                barcodeDataUrl = await JS.InvokeAsync<string>("codeSaverSavedCodes.buildBarcodeDataUrl", numericValue);
+                
+                // Guardar automáticamente el código
+                if (!savedNumericCodes.Contains(numericValue))
                 {
-                    barcodeDataUrl = await JS.InvokeAsync<string>("codeSaverSavedCodes.buildBarcodeDataUrl", numericValue);
-                    
-                    // Guardar automáticamente el código
-                    if (!savedNumericCodes.Contains(numericValue))
+                    var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", numericValue);
+                    if (wasSaved)
                     {
-                        var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", numericValue);
-                        if (wasSaved)
-                        {
-                            savedNumericCodes.Add(numericValue);
-                            isSaved = true;
-                            savedCount++;
-                        }
-                    }
-                    else
-                    {
+                        savedNumericCodes.Add(numericValue);
                         isSaved = true;
                     }
                 }
-                catch (JSException)
+                else
                 {
-                    barcodeDataUrl = string.Empty;
+                    isSaved = true;
                 }
             }
-
-            detectedCodesList.Add(new DetectedCode
+            catch (JSException)
             {
-                RawValue = value,
-                NumericValue = numericValue,
-                BarcodeDataUrl = barcodeDataUrl,
-                IsSaved = isSaved
-            });
-        }
-
-        if (detectedCodesList.Count > 0)
-        {
-            var codeGroup = new DetectedCodeGroup(detectedCodesList);
-            detectedCodes.Insert(0, codeGroup);
-
-            if (detectedCodes.Count > 10)
-            {
-                detectedCodes.RemoveAt(detectedCodes.Count - 1);
+                barcodeDataUrl = string.Empty;
             }
-
-            var message = detectedCodesList.Count > 1
-                ? $"Detectats i guardats {savedCount}/{detectedCodesList.Count} codis"
-                : $"Codi detectat i guardat: {detectedCodesList[0].RawValue}";
-            ShowNotification(message);
-            statusMessage = "Escaneant...";
-            StateHasChanged();
         }
+
+        var detectedCode = new DetectedCode
+        {
+            RawValue = value,
+            NumericValue = numericValue,
+            BarcodeDataUrl = barcodeDataUrl,
+            IsSaved = isSaved
+        };
+
+        var codeGroup = new DetectedCodeGroup(new List<DetectedCode> { detectedCode });
+        detectedCodes.Insert(0, codeGroup);
+
+        if (detectedCodes.Count > 10)
+        {
+            detectedCodes.RemoveAt(detectedCodes.Count - 1);
+        }
+
+        var message = $"Codi detectat i guardat: {value}";
+        ShowNotification(message);
+        statusMessage = "Escaneant...";
+        StateHasChanged();
     }
 
     [JSInvokable]

@@ -2,17 +2,17 @@ window.codeSaverScanner = (() => {
     let stream;
     let detector;
     let videoElement;
+    let canvasElement;
+    let canvasContext;
     let dotNetReference;
     let zxingReader;
     let zxingControls;
     let scanning = false;
-    let lastDetectedValues = new Map();
-    let pendingDetections = [];
-    let detectionTimeout = null;
+    let lastDetectedValue = "";
+    let lastDetectedAt = 0;
     let zxingScriptPromise;
 
     const detectionCooldownMs = 1200;
-    const groupingWindowMs = 300;
 
     async function requestRearCameraStream(preferredDeviceId) {
         const constraints = [];
@@ -40,7 +40,7 @@ window.codeSaverScanner = (() => {
         }
 
         const detail = lastError instanceof Error ? ` ${lastError.message}` : "";
-        throw new Error(`No s'ha pogut accedir a la càmera del dispositiu.${detail}`);
+        throw new Error(`No se pudo acceder a la cámara del dispositivo.${detail}`);
     }
 
     async function ensureZxingLoaded() {
@@ -54,7 +54,7 @@ window.codeSaverScanner = (() => {
                 script.src = "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js";
                 script.async = true;
                 script.onload = () => resolve();
-                script.onerror = () => reject(new Error("No s'ha pogut carregar el lector de codis per a la webcam."));
+                script.onerror = () => reject(new Error("No se pudo cargar el lector de códigos para webcam."));
                 document.head.appendChild(script);
             });
         }
@@ -62,7 +62,7 @@ window.codeSaverScanner = (() => {
         await zxingScriptPromise;
 
         if (!window.ZXing?.BrowserMultiFormatReader) {
-            throw new Error("No s'ha pogut inicialitzar el lector de codis per a la webcam.");
+            throw new Error("No se pudo inicializar el lector de códigos para webcam.");
         }
     }
 
@@ -87,7 +87,7 @@ window.codeSaverScanner = (() => {
             return await reader.getVideoInputDevices();
         }
 
-        throw new Error("No s'han pogut llistar les càmeres/webcams disponibles.");
+        throw new Error("No se pudo listar cámaras/webcams disponibles.");
     }
 
     async function getVideoInputDevicesFromBrowser() {
@@ -121,7 +121,7 @@ window.codeSaverScanner = (() => {
         }
 
         const detail = lastError instanceof Error ? ` ${lastError.message}` : "";
-        throw new Error(`No s'ha pogut accedir a la càmera/webcam.${detail}`);
+        throw new Error(`No se pudo acceder a la cámara/webcam.${detail}`);
     }
 
     async function startWithZxing(preferredDeviceId) {
@@ -150,27 +150,60 @@ window.codeSaverScanner = (() => {
 
         if (!deviceId) {
             stopPermissionStream();
-            throw new Error("No s'ha detectat cap càmera/webcam disponible.");
+            throw new Error("No se detectó ninguna cámara/webcam disponible.");
         }
 
-        await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escanejant amb webcam...");
+        await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escaneando con webcam...");
         try {
             zxingControls = await zxingReader.decodeFromVideoDevice(
                 deviceId,
                 videoElement,
                 async (result, error) => {
+                    // Actualizar tamaño del canvas
+                    if (canvasElement && videoElement) {
+                        canvasElement.width = videoElement.offsetWidth;
+                        canvasElement.height = videoElement.offsetHeight;
+                    }
+
                     if (result) {
                         const rawValue = result.getText()?.trim();
                         if (!rawValue) {
                             return;
                         }
 
-                        addPendingDetection(rawValue);
+                        const now = Date.now();
+                        if (rawValue === lastDetectedValue && now - lastDetectedAt < detectionCooldownMs) {
+                            drawDetectionBox("Código en cooldown", "#FFA500");
+                            return;
+                        }
+
+                        lastDetectedValue = rawValue;
+                        lastDetectedAt = now;
+                        drawDetectionBox(`✓ Detectado: ${rawValue}`, "#00FF00");
+                        await dotNetReference.invokeMethodAsync("OnBarcodeDetected", rawValue);
                         return;
                     }
 
+                    // Si falla la detección normal, intentar con dos regiones (arriba y abajo)
+                    if (error?.message?.includes("No MultiFormat Readers")) {
+                        drawDetectionBox("Detectando múltiples códigos...", "#FFFF00");
+                        await tryDetectInTwoStrips();
+                        return;
+                    }
+
+                    // Mostrar estado de no detección
+                    if (error) {
+                        if (window.ZXing?.NotFoundException && error instanceof window.ZXing.NotFoundException) {
+                            drawDetectionBox("No detecta códigos", "#FFFF00");
+                        } else if (!error?.message?.includes("not found")) {
+                            drawDetectionBox(`Error: ${error.message || "Desconocido"}`, "#FF0000");
+                        }
+                    } else {
+                        drawDetectionBox("No detecta códigos", "#FFFF00");
+                    }
+
                     if (error && window.ZXing?.NotFoundException && !(error instanceof window.ZXing.NotFoundException)) {
-                        await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escanejant amb webcam...");
+                        await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escaneando con webcam...");
                     }
                 }
             );
@@ -179,31 +212,73 @@ window.codeSaverScanner = (() => {
         }
     }
 
-    async function flushPendingDetections() {
-        if (pendingDetections.length > 0) {
-            const uniqueValues = [...new Set(pendingDetections)];
-            await dotNetReference.invokeMethodAsync("OnBarcodesDetected", uniqueValues);
-            pendingDetections = [];
-        }
-        detectionTimeout = null;
-    }
-
-    function addPendingDetection(value) {
-        const now = Date.now();
-        const lastDetection = lastDetectedValues.get(value) || 0;
-
-        if (now - lastDetection < detectionCooldownMs) {
+    async function tryDetectInTwoStrips() {
+        // Fallback: si detecta múltiples códigos, intenta procesar dos franjas
+        if (!videoElement || !zxingReader || videoElement.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+            drawDetectionBox("Esperando video...", "#FFA500");
             return;
         }
 
-        lastDetectedValues.set(value, now);
-        pendingDetections.push(value);
+        try {
+            const stripCanvas = document.createElement('canvas');
+            stripCanvas.width = videoElement.videoWidth;
+            stripCanvas.height = videoElement.videoHeight / 2;
 
-        if (detectionTimeout) {
-            clearTimeout(detectionTimeout);
+            const ctx = stripCanvas.getContext('2d');
+
+            // Procesar franja superior
+            try {
+                ctx.drawImage(
+                    videoElement,
+                    0, 0, videoElement.videoWidth, videoElement.videoHeight / 2,
+                    0, 0, stripCanvas.width, stripCanvas.height
+                );
+
+                const result = await zxingReader.decodeFromCanvas(stripCanvas);
+                if (result) {
+                    const rawValue = result.getText?.()?.trim();
+                    if (rawValue && rawValue !== lastDetectedValue) {
+                        console.log("✓ Código detectado en franja superior:", rawValue);
+                        lastDetectedValue = rawValue;
+                        lastDetectedAt = Date.now();
+                        drawDetectionBox(`✓ Detectado (arriba): ${rawValue}`, "#00FF00");
+                        await dotNetReference.invokeMethodAsync("OnBarcodeDetected", rawValue);
+                        return;
+                    }
+                }
+            } catch (e) {
+                // Silenciar error si no detecta
+            }
+
+            // Procesar franja inferior
+            try {
+                ctx.drawImage(
+                    videoElement,
+                    0, videoElement.videoHeight / 2, videoElement.videoWidth, videoElement.videoHeight / 2,
+                    0, 0, stripCanvas.width, stripCanvas.height
+                );
+
+                const result = await zxingReader.decodeFromCanvas(stripCanvas);
+                if (result) {
+                    const rawValue = result.getText?.()?.trim();
+                    if (rawValue && rawValue !== lastDetectedValue) {
+                        console.log("✓ Código detectado en franja inferior:", rawValue);
+                        lastDetectedValue = rawValue;
+                        lastDetectedAt = Date.now();
+                        drawDetectionBox(`✓ Detectado (abajo): ${rawValue}`, "#00FF00");
+                        await dotNetReference.invokeMethodAsync("OnBarcodeDetected", rawValue);
+                        return;
+                    }
+                }
+            } catch (e) {
+                // Silenciar error si no detecta
+            }
+
+            // Si no detectó en ninguna franja
+            drawDetectionBox("No detecta códigos en franjas", "#FFFF00");
+        } catch (error) {
+            console.debug("Error en detección de franjas:", error);
         }
-
-        detectionTimeout = setTimeout(flushPendingDetections, groupingWindowMs);
     }
 
     async function scanLoop() {
@@ -218,11 +293,18 @@ window.codeSaverScanner = (() => {
                             continue;
                         }
 
-                        addPendingDetection(rawValue);
+                        const now = Date.now();
+                        if (rawValue === lastDetectedValue && now - lastDetectedAt < detectionCooldownMs) {
+                            continue;
+                        }
+
+                        lastDetectedValue = rawValue;
+                        lastDetectedAt = now;
+                        await dotNetReference.invokeMethodAsync("OnBarcodeDetected", rawValue);
                     }
                 } catch (error) {
-                    const detail = error instanceof Error ? error.message : "error desconegut";
-                    await dotNetReference.invokeMethodAsync("OnScannerStatus", `Error en detectar codis: ${detail}`);
+                    const detail = error instanceof Error ? error.message : "error desconocido";
+                    await dotNetReference.invokeMethodAsync("OnScannerStatus", `Error al detectar códigos: ${detail}`);
                 }
             }
 
@@ -251,9 +333,30 @@ window.codeSaverScanner = (() => {
         }));
     }
 
+    function drawDetectionBox(message, color = "#00FF00") {
+        if (!canvasElement || !canvasContext) {
+            return;
+        }
+
+        // Limpiar canvas
+        canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+        // Dibujar mensaje de debugging
+        canvasContext.fillStyle = color;
+        canvasContext.font = "16px Arial";
+        canvasContext.fillText(message, 10, 30);
+
+        // Dibujar borde de alerta si no detecta
+        if (message.includes("No detecta")) {
+            canvasContext.strokeStyle = "#FF0000";
+            canvasContext.lineWidth = 3;
+            canvasContext.strokeRect(0, 0, canvasElement.width, canvasElement.height);
+        }
+    }
+
     async function start(videoId, reference, preferredDeviceId) {
         if (!navigator.mediaDevices?.getUserMedia) {
-            throw new Error("Aquest navegador no admet l'accés a la càmera.");
+            throw new Error("Este navegador no soporta acceso a cámara.");
         }
 
         if (scanning) {
@@ -262,7 +365,15 @@ window.codeSaverScanner = (() => {
 
         videoElement = document.getElementById(videoId);
         if (!(videoElement instanceof HTMLVideoElement)) {
-            throw new Error("No s'ha trobat l'element de vídeo de l'escàner.");
+            throw new Error("No se encontró el elemento de video del escáner.");
+        }
+
+        // Inicializar canvas para debugging
+        canvasElement = document.getElementById("scanner-canvas");
+        if (canvasElement instanceof HTMLCanvasElement) {
+            canvasContext = canvasElement.getContext("2d");
+            canvasElement.width = videoElement.offsetWidth;
+            canvasElement.height = videoElement.offsetHeight;
         }
 
         dotNetReference = reference;
@@ -273,7 +384,7 @@ window.codeSaverScanner = (() => {
             detector = new BarcodeDetector();
             videoElement.srcObject = stream;
             await videoElement.play();
-            await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escanejant...");
+            await dotNetReference.invokeMethodAsync("OnScannerStatus", "Escaneando...");
             scanLoop();
             return;
         }
@@ -284,17 +395,16 @@ window.codeSaverScanner = (() => {
     function stop() {
         scanning = false;
 
-        if (detectionTimeout) {
-            clearTimeout(detectionTimeout);
-            detectionTimeout = null;
-        }
-
         if (zxingControls?.stop) {
             zxingControls.stop();
         }
 
         if (zxingReader?.reset) {
             zxingReader.reset();
+        }
+
+        if (canvasContext) {
+            canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
         }
 
         if (videoElement instanceof HTMLVideoElement) {
@@ -311,11 +421,13 @@ window.codeSaverScanner = (() => {
         stream = undefined;
         detector = undefined;
         videoElement = undefined;
+        canvasElement = undefined;
+        canvasContext = undefined;
         dotNetReference = undefined;
         zxingReader = undefined;
         zxingControls = undefined;
-        lastDetectedValues.clear();
-        pendingDetections = [];
+        lastDetectedValue = "";
+        lastDetectedAt = 0;
     }
 
     return {
