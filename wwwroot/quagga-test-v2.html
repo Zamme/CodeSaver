@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prueba QuaggaJS</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f0f0f0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            flex: 1;
+            padding: 10px 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        #scanner-container {
+            width: 100%;
+            height: 480px;
+            position: relative;
+            margin-bottom: 20px;
+            background-color: #000;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        #scanner-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            cursor: crosshair;
+        }
+
+        .status {
+            padding: 10px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            min-height: 40px;
+            display: flex;
+            align-items: center;
+        }
+
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+
+        .status.info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .results {
+            margin-top: 20px;
+        }
+
+        .results h3 {
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        .code-item {
+            background-color: #f9f9f9;
+            padding: 10px;
+            margin: 5px 0;
+            border-left: 4px solid #007bff;
+            border-radius: 4px;
+            font-family: monospace;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Prueba QuaggaJS - Múltiples Códigos</h1>
+
+        <div class="controls">
+            <button id="btn-start" type="button">Iniciar Escaneo</button>
+            <button id="btn-stop" type="button">Detener Escaneo</button>
+            <button id="btn-clear" type="button">Limpiar</button>
+        </div>
+
+        <div class="status" id="status">
+            Presiona "Iniciar Escaneo" para comenzar...
+        </div>
+
+        <div id="scanner-container"></div>
+        <canvas id="scanner-canvas"></canvas>
+
+        <div class="results">
+            <h3>Códigos Detectados:</h3>
+            <div id="results-list"></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/quagga@0.12.1/dist/quagga.min.js"></script>
+    <script>
+        // Variables globales
+        let scanning = false;
+        let lastDetectedValues = new Set();
+        let detectionCooldownMs = 1200;
+        let canvasElement, canvasContext;
+        let detectedCodesSet = new Set();
+
+        // Funciones
+        function updateStatus(message, type = "info") {
+            console.log(`[${type}] ${message}`);
+            const statusEl = document.getElementById("status");
+            if (statusEl) {
+                statusEl.textContent = message;
+                statusEl.className = `status ${type}`;
+            }
+        }
+
+        function drawDetectionBox(message, color = "#00FF00") {
+            if (!canvasElement || !canvasContext) return;
+            canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasContext.fillStyle = color;
+            canvasContext.font = "16px Arial";
+            canvasContext.fillText(message, 10, 30);
+            if (message.includes("No detecta")) {
+                canvasContext.strokeStyle = "#FF0000";
+                canvasContext.lineWidth = 3;
+                canvasContext.strokeRect(0, 0, canvasElement.width, canvasElement.height);
+            }
+        }
+
+        function addDetectedCode(code) {
+            if (!detectedCodesSet.has(code)) {
+                detectedCodesSet.add(code);
+                const resultsList = document.getElementById("results-list");
+                if (resultsList) {
+                    const codeEl = document.createElement("div");
+                    codeEl.className = "code-item";
+                    codeEl.textContent = code;
+                    resultsList.appendChild(codeEl);
+                }
+            }
+        }
+
+        function clearResults() {
+            console.log("clearResults() called");
+            const resultsList = document.getElementById("results-list");
+            if (resultsList) {
+                resultsList.innerHTML = "";
+            }
+            detectedCodesSet.clear();
+            lastDetectedValues.clear();
+            updateStatus("Resultados limpiados", "info");
+        }
+
+        function startScanning() {
+            console.log("startScanning() called");
+            if (scanning) {
+                console.warn("Ya está escaneando");
+                return;
+            }
+
+            const container = document.getElementById("scanner-container");
+            if (!container) {
+                updateStatus("Error: Contenedor no encontrado", "error");
+                return;
+            }
+
+            canvasElement = document.getElementById("scanner-canvas");
+            if (!canvasElement) {
+                updateStatus("Error: Canvas no encontrado", "error");
+                return;
+            }
+
+            canvasContext = canvasElement.getContext("2d");
+            canvasElement.width = container.offsetWidth;
+            canvasElement.height = container.offsetHeight;
+            console.log(`Canvas inicializado: ${canvasElement.width}x${canvasElement.height}`);
+
+            scanning = true;
+            updateStatus("Inicializando QuaggaJS...", "info");
+            clearResults();
+
+            if (typeof Quagga === 'undefined') {
+                updateStatus("Error: QuaggaJS no está cargado", "error");
+                scanning = false;
+                return;
+            }
+
+            console.log("Iniciando Quagga.init()...");
+            Quagga.init({
+                inputStream: {
+                    type: "LiveStream",
+                    target: container,
+                    constraints: {
+                        width: { min: 640 },
+                        height: { min: 480 },
+                        facingMode: "environment"
+                    }
+                },
+                decoder: {
+                    readers: [
+                        "code_128_reader",
+                        "ean_reader",
+                        "ean_8_reader",
+                        "upc_reader",
+                        "code_39_reader",
+                        "code_93_reader"
+                    ]
+                },
+                locate: true,
+                halfSample: true,
+                multiple: true,
+                debug: false
+            }, (err) => {
+                if (err) {
+                    console.error("Error en Quagga.init:", err);
+                    updateStatus(`Error: ${err.message || "Desconocido"}`, "error");
+                    scanning = false;
+                    return;
+                }
+
+                console.log("Quagga inicializado");
+                try {
+                    Quagga.start();
+                    console.log("Quagga.start() exitoso");
+                } catch (e) {
+                    console.error("Error en Quagga.start():", e);
+                    updateStatus(`Error: ${e.message}`, "error");
+                    scanning = false;
+                    return;
+                }
+
+                updateStatus("✓ Escanejant amb webcam (múltiples códigos)", "success");
+
+                Quagga.onDetected((result) => {
+                    if (!scanning || !result.codeResult) return;
+                    const rawValue = result.codeResult.code?.trim();
+                    if (!rawValue) return;
+
+                    const now = Date.now();
+                    const cooldownKey = `${rawValue}_${Math.floor(now / detectionCooldownMs)}`;
+                    if (lastDetectedValues.has(cooldownKey)) return;
+
+                    lastDetectedValues.add(cooldownKey);
+                    console.log("✓ Código detectado:", rawValue);
+                    drawDetectionBox(`✓ Detectado: ${rawValue}`, "#00FF00");
+                    addDetectedCode(rawValue);
+                    updateStatus(`Detectado: ${rawValue} (Total: ${detectedCodesSet.size})`, "success");
+                });
+            });
+        }
+
+        function stopScanning() {
+            console.log("stopScanning() called");
+            scanning = false;
+
+            if (canvasContext && canvasElement) {
+                canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            }
+
+            try {
+                if (typeof Quagga !== 'undefined' && Quagga.stop) {
+                    Quagga.stop();
+                    console.log("Quagga detenido");
+                }
+            } catch (err) {
+                console.error("Error deteniendo Quagga:", err);
+            }
+
+            updateStatus("Escaneo detenido", "info");
+        }
+
+        // Eventos - Se ejecuta cuando el DOM está completamente listo
+        document.addEventListener("DOMContentLoaded", function() {
+            console.log("✓ DOMContentLoaded disparado");
+            
+            // Conectar botones a funciones
+            const btnStart = document.getElementById("btn-start");
+            const btnStop = document.getElementById("btn-stop");
+            const btnClear = document.getElementById("btn-clear");
+
+            if (btnStart) {
+                btnStart.addEventListener("click", startScanning);
+                console.log("✓ Botón 'Iniciar Escaneo' conectado");
+            }
+
+            if (btnStop) {
+                btnStop.addEventListener("click", stopScanning);
+                console.log("✓ Botón 'Detener Escaneo' conectado");
+            }
+
+            if (btnClear) {
+                btnClear.addEventListener("click", clearResults);
+                console.log("✓ Botón 'Limpiar' conectado");
+            }
+
+            // Verificar que Quagga se carga
+            setTimeout(() => {
+                if (typeof Quagga !== 'undefined') {
+                    console.log("✓ QuaggaJS está disponible");
+                    updateStatus("Listo para escanear. Presiona 'Iniciar Escaneo'", "info");
+                } else {
+                    console.error("✗ QuaggaJS NO está disponible");
+                    updateStatus("Error: QuaggaJS no se cargó. Verifica tu conexión a internet.", "error");
+                }
+            }, 2000);
+        });
+
+        console.log("Script inicializado");
+    </script>
+</body>
+</html>

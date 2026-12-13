@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Botones Simple</title>
+    <style>
+        body {
+            font-family: Arial;
+            padding: 30px;
+            background: #f0f0f0;
+        }
+        
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+        }
+        
+        button {
+            padding: 15px 30px;
+            margin: 10px 5px;
+            font-size: 18px;
+            cursor: pointer;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+        }
+        
+        button:hover {
+            background: #0056b3;
+        }
+        
+        #log {
+            border: 2px solid #333;
+            padding: 15px;
+            margin-top: 30px;
+            height: 400px;
+            overflow-y: auto;
+            background: #f9f9f9;
+            font-family: monospace;
+            font-size: 14px;
+        }
+        
+        .log-entry {
+            padding: 5px;
+            border-bottom: 1px solid #ddd;
+            margin: 2px 0;
+        }
+        
+        .log-entry.click {
+            background: #90EE90;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Test de Botones - Versión Simple</h1>
+        
+        <div>
+            <button onclick="handleClick('btn1')">Botón 1 - onclick</button>
+            <button id="btn2">Botón 2 - addEventListener</button>
+            <button id="btn3">Botón 3 - addEventListener</button>
+        </div>
+        
+        <div id="log"></div>
+    </div>
+
+    <script>
+        function logMsg(msg) {
+            console.log(msg);
+            const log = document.getElementById("log");
+            const entry = document.createElement("div");
+            entry.className = "log-entry click";
+            entry.textContent = new Date().toLocaleTimeString() + " - " + msg;
+            log.appendChild(entry);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function handleClick(name) {
+            logMsg(`✓✓✓ CLICK en ${name} ✓✓✓`);
+        }
+
+        logMsg("Script iniciado");
+
+        // Esperar a DOM listo
+        if (document.readyState === "loading") {
+            logMsg("Esperando DOMContentLoaded...");
+            document.addEventListener("DOMContentLoaded", function() {
+                logMsg("DOMContentLoaded disparado!");
+                
+                const btn2 = document.getElementById("btn2");
+                const btn3 = document.getElementById("btn3");
+                
+                if (btn2) {
+                    btn2.addEventListener("click", function() {
+                        handleClick("btn2");
+                    });
+                    logMsg("✓ btn2 conectado");
+                } else {
+                    logMsg("✗ btn2 NO encontrado");
+                }
+                
+                if (btn3) {
+                    btn3.addEventListener("click", function() {
+                        handleClick("btn3");
+                    });
+                    logMsg("✓ btn3 conectado");
+                } else {
+                    logMsg("✗ btn3 NO encontrado");
+                }
+            });
+        } else {
+            logMsg("DOM ya está listo");
+            
+            const btn2 = document.getElementById("btn2");
+            const btn3 = document.getElementById("btn3");
+            
+            if (btn2) {
+                btn2.addEventListener("click", function() {
+                    handleClick("btn2");
+                });
+                logMsg("✓ btn2 conectado");
+            }
+            
+            if (btn3) {
+                btn3.addEventListener("click", function() {
+                    handleClick("btn3");
+                });
+                logMsg("✓ btn3 conectado");
+            }
+        }
+    </script>
+</body>
+</html>

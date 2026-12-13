@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Botones</title>
+    <style>
+        body { font-family: Arial; padding: 20px; }
+        button { padding: 10px 20px; margin: 5px; font-size: 16px; cursor: pointer; }
+        #log { 
+            border: 1px solid #ccc; 
+            padding: 10px; 
+            margin-top: 20px; 
+            height: 200px; 
+            overflow-y: auto; 
+            background: #f0f0f0;
+        }
+        .log-entry { font-family: monospace; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <h1>Test de Botones</h1>
+    
+    <button id="btn1">Botón 1</button>
+    <button id="btn2">Botón 2</button>
+    <button id="btn3">Botón 3</button>
+
+    <div id="log"></div>
+
+    <script>
+        function logMsg(msg) {
+            console.log(msg);
+            const logDiv = document.getElementById("log");
+            const entry = document.createElement("div");
+            entry.className = "log-entry";
+            entry.textContent = new Date().toLocaleTimeString() + " - " + msg;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function handleBtn1() { logMsg("✓ Botón 1 presionado"); }
+        function handleBtn2() { logMsg("✓ Botón 2 presionado"); }
+        function handleBtn3() { logMsg("✓ Botón 3 presionado"); }
+
+        logMsg("Script iniciado");
+
+        // Esperar a que el DOM esté listo
+        if (document.readyState === "loading") {
+            logMsg("DOM cargando...");
+            document.addEventListener("DOMContentLoaded", function() {
+                logMsg("DOMContentLoaded disparado");
+                document.getElementById("btn1").addEventListener("click", handleBtn1);
+                document.getElementById("btn2").addEventListener("click", handleBtn2);
+                document.getElementById("btn3").addEventListener("click", handleBtn3);
+                logMsg("✓ Event listeners conectados");
+            });
+        } else {
+            logMsg("DOM ya está listo");
+            document.getElementById("btn1").addEventListener("click", handleBtn1);
+            document.getElementById("btn2").addEventListener("click", handleBtn2);
+            document.getElementById("btn3").addEventListener("click", handleBtn3);
+            logMsg("✓ Event listeners conectados");
+        }
+    </script>
+</body>
+</html>

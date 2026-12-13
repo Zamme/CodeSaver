@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prueba QuaggaJS</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f0f0f0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            flex: 1;
+            padding: 10px 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        button:active {
+            background-color: #003d82;
+            transform: scale(0.98);
+        }
+
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        #scanner-container {
+            width: 100%;
+            height: 480px;
+            position: relative;
+            margin-bottom: 20px;
+            background-color: #000;
+            border-radius: 4px;
+            overflow: hidden;
+            border: 2px solid #333;
+        }
+
+        #scanner-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+        }
+
+        .status {
+            padding: 15px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            min-height: 40px;
+            display: flex;
+            align-items: center;
+            border-left: 4px solid #999;
+        }
+
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border-left-color: #28a745;
+        }
+
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border-left-color: #dc3545;
+        }
+
+        .status.info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border-left-color: #17a2b8;
+        }
+
+        .results {
+            margin-top: 20px;
+        }
+
+        .results h3 {
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        .code-item {
+            background-color: #f9f9f9;
+            padding: 12px;
+            margin: 5px 0;
+            border-left: 4px solid #007bff;
+            border-radius: 4px;
+            font-family: monospace;
+            word-break: break-all;
+            font-size: 14px;
+        }
+
+        .code-item:hover {
+            background-color: #f0f0f0;
+        }
+
+        #results-list:empty::before {
+            content: "Sin códigos detectados aún";
+            color: #999;
+            font-style: italic;
+        }
+
+        .debug-log {
+            background-color: #f5f5f5;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-top: 20px;
+            border-radius: 4px;
+            max-height: 150px;
+            overflow-y: auto;
+            font-size: 11px;
+            font-family: monospace;
+            display: none;
+        }
+
+        .debug-log.show {
+            display: block;
+        }
+
+        .debug-entry {
+            margin: 2px 0;
+            padding: 2px 0;
+            border-bottom: 1px solid #eee;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Prueba QuaggaJS - Múltiples Códigos</h1>
+
+        <div class="controls">
+            <button id="btn-start">Iniciar Escaneo</button>
+            <button id="btn-stop">Detener Escaneo</button>
+            <button id="btn-clear">Limpiar</button>
+        </div>
+
+        <div class="status" id="status">
+            Presiona "Iniciar Escaneo" para comenzar...
+        </div>
+
+        <div id="scanner-container"></div>
+        <canvas id="scanner-canvas"></canvas>
+
+        <div class="results">
+            <h3>Códigos Detectados:</h3>
+            <div id="results-list"></div>
+        </div>
+
+        <div class="debug-log" id="debug-log"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/quagga@0.12.1/dist/quagga.min.js"></script>
+    <script>
+        // ============ VARIABLES GLOBALES ============
+        let scanning = false;
+        let lastDetectedValues = new Set();
+        let detectionCooldownMs = 1200;
+        let canvasElement = null;
+        let canvasContext = null;
+        let detectedCodesSet = new Set();
+
+        // ============ FUNCIONES ============
+        function log(message) {
+            console.log("[QuaggaTest]", message);
+            const debugLog = document.getElementById("debug-log");
+            if (debugLog) {
+                const entry = document.createElement("div");
+                entry.className = "debug-entry";
+                entry.textContent = new Date().toLocaleTimeString() + " - " + message;
+                debugLog.appendChild(entry);
+                debugLog.scrollTop = debugLog.scrollHeight;
+            }
+        }
+
+        function updateStatus(message, type = "info") {
+            log(`[${type.toUpperCase()}] ${message}`);
+            const statusEl = document.getElementById("status");
+            if (statusEl) {
+                statusEl.textContent = message;
+                statusEl.className = `status ${type}`;
+            }
+        }
+
+        function addDetectedCode(code) {
+            if (!detectedCodesSet.has(code)) {
+                detectedCodesSet.add(code);
+                const resultsList = document.getElementById("results-list");
+                if (resultsList) {
+                    const codeEl = document.createElement("div");
+                    codeEl.className = "code-item";
+                    codeEl.textContent = code;
+                    resultsList.appendChild(codeEl);
+                    log(`Código añadido: ${code} (Total: ${detectedCodesSet.size})`);
+                }
+            }
+        }
+
+        function drawDetectionOverlay(message, isSuccess = true) {
+            if (!canvasContext || !canvasElement) return;
+            
+            canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            
+            if (isSuccess) {
+                canvasContext.strokeStyle = "#00FF00";
+                canvasContext.lineWidth = 3;
+                canvasContext.strokeRect(10, 10, canvasElement.width - 20, canvasElement.height - 20);
+                
+                canvasContext.fillStyle = "#00FF00";
+                canvasContext.font = "bold 18px Arial";
+                canvasContext.fillText("✓ " + message, 20, 40);
+            } else {
+                canvasContext.strokeStyle = "#FF0000";
+                canvasContext.lineWidth = 3;
+                canvasContext.strokeRect(0, 0, canvasElement.width, canvasElement.height);
+                
+                canvasContext.fillStyle = "#FF0000";
+                canvasContext.font = "bold 18px Arial";
+                canvasContext.fillText("✗ " + message, 20, 40);
+            }
+        }
+
+        function clearResults() {
+            log("clearResults() - Limpiando resultados");
+            const resultsList = document.getElementById("results-list");
+            if (resultsList) {
+                resultsList.innerHTML = "";
+            }
+            detectedCodesSet.clear();
+            lastDetectedValues.clear();
+            if (canvasContext && canvasElement) {
+                canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            }
+            updateStatus("Resultados limpiados", "info");
+        }
+
+        function startScanning() {
+            log("startScanning() - Iniciando escaneo");
+            if (scanning) {
+                log("Ya está escaneando, ignorando nueva solicitud");
+                return;
+            }
+
+            const container = document.getElementById("scanner-container");
+            if (!container) {
+                updateStatus("Error: Contenedor no encontrado", "error");
+                log("ERROR: Contenedor no encontrado");
+                return;
+            }
+
+            canvasElement = document.getElementById("scanner-canvas");
+            if (!canvasElement) {
+                updateStatus("Error: Canvas no encontrado", "error");
+                log("ERROR: Canvas no encontrado");
+                return;
+            }
+
+            canvasContext = canvasElement.getContext("2d");
+            canvasElement.width = container.offsetWidth;
+            canvasElement.height = container.offsetHeight;
+            log(`Canvas inicializado: ${canvasElement.width}x${canvasElement.height}`);
+
+            scanning = true;
+            updateStatus("Inicializando QuaggaJS...", "info");
+            clearResults();
+
+            if (typeof Quagga === 'undefined') {
+                updateStatus("Error: QuaggaJS no está cargado", "error");
+                scanning = false;
+                log("ERROR: Quagga no definido");
+                return;
+            }
+
+            log("Iniciando Quagga.init()");
+            
+            try {
+                Quagga.init({
+                    inputStream: {
+                        type: "LiveStream",
+                        target: container,
+                        constraints: {
+                            width: { min: 640 },
+                            height: { min: 480 },
+                            facingMode: "environment"
+                        }
+                    },
+                    decoder: {
+                        readers: [
+                            "code_128_reader",
+                            "ean_reader",
+                            "ean_8_reader",
+                            "upc_reader",
+                            "code_39_reader",
+                            "code_93_reader"
+                        ]
+                    },
+                    locate: true,
+                    halfSample: true,
+                    multiple: true,
+                    debug: false
+                }, function(err) {
+                    if (err) {
+                        log(`ERROR en Quagga.init: ${err.message || JSON.stringify(err)}`);
+                        updateStatus(`Error: ${err.message || "Desconocido"}`, "error");
+                        scanning = false;
+                        return;
+                    }
+
+                    log("Quagga.init() completado exitosamente");
+                    
+                    try {
+                        Quagga.start();
+                        log("Quagga.start() ejecutado");
+                        updateStatus("✓ Escaneando con cámara web...", "success");
+                        drawDetectionOverlay("Esperando códigos...", true);
+
+                        // Listener para detección
+                        Quagga.onDetected(function(result) {
+                            if (!scanning || !result || !result.codeResult) return;
+                            
+                            const rawValue = result.codeResult.code;
+                            if (!rawValue) return;
+
+                            const cleanValue = rawValue.trim();
+                            const now = Date.now();
+                            const cooldownKey = `${cleanValue}_${Math.floor(now / detectionCooldownMs)}`;
+                            
+                            if (lastDetectedValues.has(cooldownKey)) {
+                                return;
+                            }
+
+                            lastDetectedValues.add(cooldownKey);
+                            log(`✓ Código detectado: ${cleanValue}`);
+                            drawDetectionOverlay(`Detectado: ${cleanValue}`, true);
+                            addDetectedCode(cleanValue);
+                            updateStatus(`✓ Detectado: ${cleanValue} (Total: ${detectedCodesSet.size})`, "success");
+                        });
+
+                    } catch (e) {
+                        log(`ERROR en Quagga.start(): ${e.message}`);
+                        updateStatus(`Error: ${e.message}`, "error");
+                        scanning = false;
+                    }
+                });
+            } catch (e) {
+                log(`ERROR al configurar Quagga: ${e.message}`);
+                updateStatus(`Error: ${e.message}`, "error");
+                scanning = false;
+            }
+        }
+
+        function stopScanning() {
+            log("stopScanning() - Deteniendo escaneo");
+            scanning = false;
+
+            if (canvasContext && canvasElement) {
+                canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            }
+
+            try {
+                if (typeof Quagga !== 'undefined' && Quagga.stop) {
+                    Quagga.stop();
+                    log("Quagga.stop() ejecutado");
+                }
+            } catch (err) {
+                log(`ERROR deteniendo Quagga: ${err.message}`);
+            }
+
+            updateStatus("Escaneo detenido", "info");
+        }
+
+        // ============ CONFIGURAR EVENT LISTENERS ============
+        function setupEventListeners() {
+            log("setupEventListeners() - Conectando botones");
+            
+            const btnStart = document.getElementById("btn-start");
+            const btnStop = document.getElementById("btn-stop");
+            const btnClear = document.getElementById("btn-clear");
+
+            if (!btnStart || !btnStop || !btnClear) {
+                log("ERROR: No se encontraron todos los botones");
+                log(`btnStart: ${btnStart ? 'OK' : 'FALTA'}`);
+                log(`btnStop: ${btnStop ? 'OK' : 'FALTA'}`);
+                log(`btnClear: ${btnClear ? 'OK' : 'FALTA'}`);
+                return;
+            }
+
+            btnStart.addEventListener("click", startScanning);
+            log("✓ Botón 'Iniciar Escaneo' conectado");
+
+            btnStop.addEventListener("click", stopScanning);
+            log("✓ Botón 'Detener Escaneo' conectado");
+
+            btnClear.addEventListener("click", clearResults);
+            log("✓ Botón 'Limpiar' conectado");
+
+            // Habilitar debug log
+            const debugLog = document.getElementById("debug-log");
+            if (debugLog) {
+                debugLog.classList.add("show");
+            }
+        }
+
+        // ============ INICIALIZACIÓN ============
+        log("============ QUAGGA TEST INICIADO ============");
+        log(`Estado del documento: ${document.readyState}`);
+
+        if (document.readyState === "loading") {
+            log("Esperando DOMContentLoaded...");
+            document.addEventListener("DOMContentLoaded", setupEventListeners);
+        } else {
+            log("DOM ya listo, configurando listeners ahora");
+            setupEventListeners();
+        }
+
+        // Verificar Quagga después de un tiempo
+        setTimeout(() => {
+            if (typeof Quagga !== 'undefined') {
+                log("✓ QuaggaJS está disponible");
+                updateStatus("Listo para escanear. Presiona 'Iniciar Escaneo'", "info");
+            } else {
+                log("✗ ERROR: QuaggaJS NO está disponible");
+                updateStatus("Error: QuaggaJS no se cargó. Verifica tu conexión a internet.", "error");
+            }
+        }, 2000);
+    </script>
+</body>
+</html>

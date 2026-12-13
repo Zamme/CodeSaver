@@ -1,0 +1,364 @@
+@page "/scanner"
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject NavigationManager NavigationManager
+
+<PageTitle>Escàner</PageTitle>
+
+<div class="scanner-container">
+    @if (showPermissionPopup)
+    {
+        <div class="scanner-permission-overlay" role="dialog" aria-modal="true" aria-labelledby="cameraPermissionTitle">
+            <div class="scanner-permission-popup">
+                <h2 id="cameraPermissionTitle">Permís de càmera</h2>
+                <p>Per escanejar codis de barres necessitem accés a la càmera.</p>
+                <div class="scanner-permission-actions">
+                    <button class="btn btn-primary" @onclick="RequestCameraPermissionAsync">Permetre càmera</button>
+                    <button class="btn btn-outline-secondary" @onclick="DismissPermissionPopup">Ara no</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(notificationMessage))
+    {
+        <div class="scanner-notification @notificationClass" role="alert">
+            <span class="scanner-notification-icon">✓</span>
+            <span class="scanner-notification-text">@notificationMessage</span>
+        </div>
+    }
+
+    <h1>Escàner de codis de barres</h1>
+    <p>Fes servir la càmera posterior al mòbil o la webcam a l'ordinador per detectar codis.</p>
+    <button class="btn btn-link scanner-saved-link" @onclick="GoToSavedCodes">Anar a Veure Guardats</button>
+
+    <div class="scanner-camera-selector">
+        <label for="cameraSelector">Càmera</label>
+        <select id="cameraSelector" class="form-select" value="@selectedDeviceId" @onchange="OnCameraChangedAsync" disabled="@(cameraDevices.Count == 0)">
+            <option value="">Selecció automàtica</option>
+            @foreach (var device in cameraDevices)
+            {
+                <option value="@device.DeviceId">@device.Label</option>
+            }
+        </select>
+    </div>
+
+    <div class="scanner-video-container">
+        <video id="scanner-video" class="scanner-video" autoplay playsinline muted></video>
+        <canvas id="scanner-canvas" class="scanner-canvas"></canvas>
+    </div>
+
+    <p class="scanner-status">@statusMessage</p>
+
+    @if (detectedCodes.Count > 0)
+    {
+        <div class="scanner-results">
+            <h2>Codis detectats</h2>
+            <div class="scanner-results-list">
+                @foreach (var codeGroup in detectedCodes)
+                {
+                    <div class="scanner-result-group">
+                        @if (codeGroup.Count > 1)
+                        {
+                            <div class="scanner-group-badge">@codeGroup.Count codis detectats</div>
+                        }
+                        <div class="scanner-group-items">
+                            @foreach (var detectedCode in codeGroup)
+                            {
+                                <div class="scanner-result-card">
+                                    <div class="scanner-result-content">
+                                        <div class="scanner-result-info">
+                                            <div>
+                                                <strong>Llegit:</strong> @detectedCode.RawValue
+                                                @if (detectedCode.NumericValue is not null)
+                                                {
+                                                    <span class="scanner-numeric-code"> · Alfanumèric: @detectedCode.NumericValue</span>
+                                                }
+                                            </div>
+                                            @if (detectedCode.NumericValue is not null && detectedCode.IsSaved)
+                                            {
+                                                <span class="scanner-saved-badge">✓ Guardat</span>
+                                            }
+                                            else if (detectedCode.NumericValue is null)
+                                            {
+                                                <span class="scanner-non-numeric">No és alfanumèric.</span>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(detectedCode.BarcodeDataUrl))
+                                        {
+                                            <div class="scanner-result-barcode">
+                                                <img src="@detectedCode.BarcodeDataUrl" alt="@($"Codi de barres {detectedCode.RawValue}")" />
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private DotNetObjectReference<Scanner>? dotNetReference;
+    private readonly List<DetectedCodeGroup> detectedCodes = [];
+    private readonly List<CameraDevice> cameraDevices = [];
+    private readonly HashSet<string> savedNumericCodes = [];
+    private string statusMessage = "Prem en \"Permetre càmera\" per iniciar l'escàner.";
+    private string? selectedDeviceId;
+    private bool scannerStarted;
+    private bool showPermissionPopup = true;
+    private string? notificationMessage;
+    private string notificationClass = "success";
+    private CancellationTokenSource? notificationCts;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        dotNetReference = DotNetObjectReference.Create(this);
+
+        await LoadCameraDevicesAsync();
+        await LoadSavedCodesAsync();
+    }
+
+    private async Task OnCameraChangedAsync(ChangeEventArgs args)
+    {
+        selectedDeviceId = args.Value?.ToString();
+
+        if (scannerStarted)
+        {
+            await StartScannerAsync();
+        }
+    }
+
+    private async Task RequestCameraPermissionAsync()
+    {
+        if (await StartScannerAsync())
+        {
+            showPermissionPopup = false;
+            await LoadCameraDevicesAsync();
+        }
+    }
+
+    private void DismissPermissionPopup()
+    {
+        showPermissionPopup = false;
+    }
+
+    private async Task<bool> StartScannerAsync()
+    {
+        if (dotNetReference is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            await JS.InvokeVoidAsync("codeSaverScanner.start", "scanner-video", dotNetReference, selectedDeviceId);
+            scannerStarted = true;
+            StateHasChanged();
+            return true;
+        }
+        catch (JSException exception)
+        {
+            scannerStarted = false;
+            statusMessage = $"No es va poder iniciar l'escàner: {exception.Message}";
+            StateHasChanged();
+            return false;
+        }
+    }
+
+    private async Task LoadCameraDevicesAsync()
+    {
+        try
+        {
+            var devices = await JS.InvokeAsync<List<CameraDevice>>("codeSaverScanner.getVideoDevices");
+            cameraDevices.Clear();
+            cameraDevices.AddRange(devices.Where(device => !string.IsNullOrWhiteSpace(device.DeviceId)));
+            StateHasChanged();
+        }
+        catch (JSException)
+        {
+            cameraDevices.Clear();
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnBarcodeDetected(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || detectedCodes.Any(group => group.Any(code => code.RawValue == value)))
+        {
+            return;
+        }
+
+        var numericValue = NormalizeNumericCode(value);
+        var barcodeDataUrl = string.Empty;
+        bool isSaved = false;
+
+        if (numericValue is not null)
+        {
+            try
+            {
+                barcodeDataUrl = await JS.InvokeAsync<string>("codeSaverSavedCodes.buildBarcodeDataUrl", numericValue);
+                
+                // Guardar automáticamente el código
+                if (!savedNumericCodes.Contains(numericValue))
+                {
+                    var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", numericValue);
+                    if (wasSaved)
+                    {
+                        savedNumericCodes.Add(numericValue);
+                        isSaved = true;
+                    }
+                }
+                else
+                {
+                    isSaved = true;
+                }
+            }
+            catch (JSException)
+            {
+                barcodeDataUrl = string.Empty;
+            }
+        }
+
+        var detectedCode = new DetectedCode
+        {
+            RawValue = value,
+            NumericValue = numericValue,
+            BarcodeDataUrl = barcodeDataUrl,
+            IsSaved = isSaved
+        };
+
+        var codeGroup = new DetectedCodeGroup(new List<DetectedCode> { detectedCode });
+        detectedCodes.Insert(0, codeGroup);
+
+        if (detectedCodes.Count > 10)
+        {
+            detectedCodes.RemoveAt(detectedCodes.Count - 1);
+        }
+
+        var message = $"Codi detectat i guardat: {value}";
+        ShowNotification(message);
+        statusMessage = "Escaneant...";
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnScannerStatus(string value)
+    {
+        statusMessage = value;
+        StateHasChanged();
+    }
+
+    private void ShowNotification(string message)
+    {
+        notificationMessage = message;
+        notificationClass = "success";
+        
+        notificationCts?.Cancel();
+        notificationCts = new CancellationTokenSource();
+        
+        _ = HideNotificationAsync(notificationCts.Token);
+    }
+
+    private async Task HideNotificationAsync(CancellationToken cancellationToken)
+    {
+        await Task.Delay(3000, cancellationToken);
+        
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            notificationMessage = null;
+            StateHasChanged();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (scannerStarted)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("codeSaverScanner.stop");
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
+        notificationCts?.Cancel();
+        notificationCts?.Dispose();
+        dotNetReference?.Dispose();
+    }
+
+    private async Task LoadSavedCodesAsync()
+    {
+        try
+        {
+            var savedCodes = await JS.InvokeAsync<List<SavedCodeItem>>("codeSaverSavedCodes.getCodes");
+            savedNumericCodes.Clear();
+
+            foreach (var savedCode in savedCodes.Where(item => !string.IsNullOrWhiteSpace(item.NumericValue)))
+            {
+                savedNumericCodes.Add(savedCode.NumericValue);
+            }
+
+            foreach (var codeGroup in detectedCodes)
+            {
+                foreach (var detectedCode in codeGroup.Where(code => code.NumericValue is not null))
+                {
+                    detectedCode.IsSaved = savedNumericCodes.Contains(detectedCode.NumericValue!);
+                }
+            }
+        }
+        catch (JSException)
+        {
+            savedNumericCodes.Clear();
+        }
+    }
+
+    private static string? NormalizeNumericCode(string value)
+    {
+        var candidate = value.Trim();
+        return candidate.Length > 0 && candidate.All(c => char.IsLetterOrDigit(c)) ? candidate : null;
+    }
+
+    private void GoToSavedCodes()
+    {
+        NavigationManager.NavigateTo("CodisGuardats");
+    }
+
+    private sealed class CameraDevice
+    {
+        public string DeviceId { get; set; } = string.Empty;
+
+        public string Label { get; set; } = string.Empty;
+    }
+
+    private sealed class DetectedCode
+    {
+        public string RawValue { get; set; } = string.Empty;
+
+        public string? NumericValue { get; set; }
+
+        public string BarcodeDataUrl { get; set; } = string.Empty;
+
+        public bool IsSaved { get; set; }
+    }
+
+    private sealed class DetectedCodeGroup : List<DetectedCode>
+    {
+        public DetectedCodeGroup(IEnumerable<DetectedCode> codes) : base(codes) { }
+    }
+
+    private sealed class SavedCodeItem
+    {
+        public string NumericValue { get; set; } = string.Empty;
+    }
+}
