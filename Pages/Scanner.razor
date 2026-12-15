@@ -50,6 +50,12 @@
 
     <p class="scanner-status">@statusMessage</p>
 
+    <div class="scanner-image-actions">
+        <button type="button" class="btn btn-primary" @onclick="ChooseImageAsync">Escanejar una fotografia</button>
+        <input @ref="imageInput" id="scanner-image-input" type="file" accept="image/*" capture="environment"
+               class="scanner-image-input" @onchange="OnImageSelectedAsync" />
+    </div>
+
     @if (detectedCodes.Count > 0)
     {
         <div class="scanner-results">
@@ -113,6 +119,7 @@
     private string? notificationMessage;
     private string notificationClass = "success";
     private CancellationTokenSource? notificationCts;
+    private ElementReference imageInput;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -174,6 +181,31 @@
         }
     }
 
+    private async Task ChooseImageAsync()
+    {
+        await JS.InvokeVoidAsync("codeSaverScanner.chooseImage");
+    }
+
+    private async Task OnImageSelectedAsync(ChangeEventArgs _)
+    {
+        try
+        {
+            statusMessage = "Analitzant la fotografia...";
+            StateHasChanged();
+            var values = await JS.InvokeAsync<string[]>("codeSaverScanner.scanImage", imageInput);
+            if (values is null || values.Length == 0)
+            {
+                statusMessage = "No s'ha detectat cap codi de barres a la fotografia.";
+                StateHasChanged();
+            }
+        }
+        catch (JSException exception)
+        {
+            statusMessage = $"No es va poder analitzar la fotografia: {exception.Message}";
+            StateHasChanged();
+        }
+    }
+
     private async Task LoadCameraDevicesAsync()
     {
         try
@@ -192,59 +224,83 @@
     [JSInvokable]
     public async Task OnBarcodeDetected(string value)
     {
-        if (string.IsNullOrWhiteSpace(value) || detectedCodes.Any(group => group.Any(code => code.RawValue == value)))
+        await OnBarcodesDetected([value]);
+    }
+
+    [JSInvokable]
+    public async Task OnBarcodesDetected(string[] values)
+    {
+        var uniqueValues = values?
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList() ?? [];
+
+        if (uniqueValues.Count == 0)
         {
             return;
         }
 
-        var numericValue = NormalizeNumericCode(value);
-        var barcodeDataUrl = string.Empty;
-        bool isSaved = false;
-
-        if (numericValue is not null)
+        var newlyDetected = uniqueValues
+            .Where(value => !detectedCodes.Any(group => group.Any(code => code.RawValue == value)))
+            .ToList();
+        if (newlyDetected.Count == 0)
         {
-            try
+            return;
+        }
+
+        var detectedGroup = new DetectedCodeGroup();
+        foreach (var value in newlyDetected)
+        {
+            var numericValue = NormalizeNumericCode(value);
+            var barcodeDataUrl = string.Empty;
+            var isSaved = false;
+
+            if (numericValue is not null)
             {
-                barcodeDataUrl = await JS.InvokeAsync<string>("codeSaverSavedCodes.buildBarcodeDataUrl", numericValue);
-                
-                // Guardar automáticamente el código
-                if (!savedNumericCodes.Contains(numericValue))
+                try
                 {
-                    var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", numericValue);
-                    if (wasSaved)
+                    barcodeDataUrl = await JS.InvokeAsync<string>("codeSaverSavedCodes.buildBarcodeDataUrl", numericValue);
+
+                    if (!savedNumericCodes.Contains(numericValue))
                     {
-                        savedNumericCodes.Add(numericValue);
+                        var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", numericValue);
+                        if (wasSaved)
+                        {
+                            savedNumericCodes.Add(numericValue);
+                        }
+                        isSaved = wasSaved || savedNumericCodes.Contains(numericValue);
+                    }
+                    else
+                    {
                         isSaved = true;
                     }
                 }
-                else
+                catch (JSException)
                 {
-                    isSaved = true;
+                    barcodeDataUrl = string.Empty;
                 }
             }
-            catch (JSException)
+
+            detectedGroup.Add(new DetectedCode
             {
-                barcodeDataUrl = string.Empty;
-            }
+                RawValue = value,
+                NumericValue = numericValue,
+                BarcodeDataUrl = barcodeDataUrl,
+                IsSaved = isSaved
+            });
         }
 
-        var detectedCode = new DetectedCode
-        {
-            RawValue = value,
-            NumericValue = numericValue,
-            BarcodeDataUrl = barcodeDataUrl,
-            IsSaved = isSaved
-        };
-
-        var codeGroup = new DetectedCodeGroup(new List<DetectedCode> { detectedCode });
-        detectedCodes.Insert(0, codeGroup);
+        detectedCodes.Insert(0, detectedGroup);
 
         if (detectedCodes.Count > 10)
         {
             detectedCodes.RemoveAt(detectedCodes.Count - 1);
         }
 
-        var message = $"Codi detectat i guardat: {value}";
+        var message = newlyDetected.Count == 1
+            ? $"Codi detectat i guardat: {newlyDetected[0]}"
+            : $"{newlyDetected.Count} codis detectats i guardats";
         ShowNotification(message);
         statusMessage = "Escaneant...";
         StateHasChanged();
@@ -354,6 +410,7 @@
 
     private sealed class DetectedCodeGroup : List<DetectedCode>
     {
+        public DetectedCodeGroup() { }
         public DetectedCodeGroup(IEnumerable<DetectedCode> codes) : base(codes) { }
     }
 

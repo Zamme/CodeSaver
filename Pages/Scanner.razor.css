@@ -98,6 +98,16 @@
     font-weight: 600;
 }
 
+.scanner-image-actions {
+    display: flex;
+    justify-content: center;
+    margin-top: 0.75rem;
+}
+
+.scanner-image-input {
+    display: none;
+}
+
 .scanner-results {
     margin-top: 1.25rem;
     background: #f7f7f7;

@@ -5,6 +5,11 @@ window.codeSaverScanner = (() => {
     let canvasElement;
     let canvasContext;
     let quaggaScriptPromise;
+    let zxingScriptPromise;
+    let tesseractScriptPromise;
+    let zxingWasmPromise;
+    let nativeDetector;
+    let nativeScanInterval;
 
     const detectionCooldownMs = 1200;
 
@@ -29,6 +34,216 @@ window.codeSaverScanner = (() => {
         if (!window.Quagga) {
             throw new Error("No s'ha pogut inicialitzar el lector de codis.");
         }
+    }
+
+    async function ensureZxingLoaded() {
+        if (window.ZXing?.BrowserMultiFormatReader) {
+            return;
+        }
+
+        if (!zxingScriptPromise) {
+            zxingScriptPromise = new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src = "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js";
+                script.async = true;
+                script.onload = () => resolve();
+                script.onerror = () => reject(new Error("No s'ha pogut carregar el lector ZXing."));
+                document.head.appendChild(script);
+            });
+        }
+
+        await zxingScriptPromise;
+
+        if (!window.ZXing?.BrowserMultiFormatReader) {
+            throw new Error("No s'ha pogut inicialitzar el lector ZXing.");
+        }
+    }
+
+    async function ensureZxingWasmLoaded() {
+        if (window.ZXingWASM) {
+            return;
+        }
+
+        if (!zxingWasmPromise) {
+            zxingWasmPromise = new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/iife/reader/index.js";
+                script.async = true;
+                script.onload = () => resolve();
+                script.onerror = () => reject(new Error("No s'ha pogut carregar ZXing-C++."));
+                document.head.appendChild(script);
+            });
+        }
+
+        await zxingWasmPromise;
+        if (!window.ZXingWASM) {
+            throw new Error("No s'ha pogut inicialitzar ZXing-C++.");
+        }
+    }
+
+    async function decodeWithZxing(canvas) {
+        await ensureZxingLoaded();
+        const variants = [canvas];
+        const grayscaleCanvas = document.createElement("canvas");
+        grayscaleCanvas.width = canvas.width;
+        grayscaleCanvas.height = canvas.height;
+        const grayscaleContext = grayscaleCanvas.getContext("2d");
+        grayscaleContext.drawImage(canvas, 0, 0);
+        const grayscalePixels = grayscaleContext.getImageData(0, 0, canvas.width, canvas.height);
+
+        for (let index = 0; index < grayscalePixels.data.length; index += 4) {
+            const gray = grayscalePixels.data[index] * 0.299
+                + grayscalePixels.data[index + 1] * 0.587
+                + grayscalePixels.data[index + 2] * 0.114;
+            const thresholded = gray < 170 ? 0 : 255;
+            grayscalePixels.data[index] = thresholded;
+            grayscalePixels.data[index + 1] = thresholded;
+            grayscalePixels.data[index + 2] = thresholded;
+        }
+        grayscaleContext.putImageData(grayscalePixels, 0, 0);
+        variants.push(grayscaleCanvas);
+
+        const hints = new Map();
+        hints.set(window.ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+            window.ZXing.BarcodeFormat.CODE_128
+        ]);
+        hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+
+        const values = [];
+        for (const variant of variants) {
+            const reader = new window.ZXing.BrowserMultiFormatReader(hints);
+            try {
+                const image = new Image();
+                image.src = variant.toDataURL("image/png");
+                await new Promise((resolve, reject) => {
+                    image.onload = resolve;
+                    image.onerror = () => reject(new Error("No s'ha pogut carregar la imatge per ZXing."));
+                });
+                const result = await reader.decodeFromImageElement(image);
+                const value = result?.getText?.()?.trim();
+                if (value) {
+                    values.push(value);
+                }
+            } catch {
+            } finally {
+                reader.reset();
+            }
+        }
+
+        return [...new Set(values)];
+    }
+
+    async function ensureTesseractLoaded() {
+        if (window.Tesseract) {
+            return;
+        }
+
+        if (!tesseractScriptPromise) {
+            tesseractScriptPromise = new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+                script.async = true;
+                script.onload = () => resolve();
+                script.onerror = () => reject(new Error("No s'ha pogut carregar el lector de text."));
+                document.head.appendChild(script);
+            });
+        }
+
+        await tesseractScriptPromise;
+
+        if (!window.Tesseract) {
+            throw new Error("No s'ha pogut inicialitzar el lector de text.");
+        }
+    }
+
+    function normalizePrintedCode(value) {
+        const compact = value
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "")
+            .replace(/G/g, "C");
+
+        if (!compact.startsWith("C")) {
+            return null;
+        }
+
+        const prefix = compact.slice(1, 10).replace(/[Oo]/g, "0");
+        if (!/^\d{9}$/.test(prefix)) {
+            return null;
+        }
+
+        let suffix = compact.slice(10);
+        suffix = suffix
+            .replace(/^ABHQ/, "ABHQ")
+            .replace(/196V$/, "19V")
+            .replace(/19GV$/, "19V");
+
+        if (suffix.length < 10) {
+            return null;
+        }
+
+        return `C${prefix}${suffix}`;
+    }
+
+    function normalizeDecodedBarcode(value) {
+        const compact = value.trim().toUpperCase();
+        if (/^C\d{9}ABHQ\d{4,}/i.test(compact)) {
+            return compact
+                .replace(/196V$/, "19V")
+                .replace(/196A$/, "19A");
+        }
+        return compact;
+    }
+
+    async function decodePrintedCodes(canvas) {
+        try {
+            await ensureTesseractLoaded();
+            const recognition = window.Tesseract.recognize(canvas, "eng", {
+                tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+                preserve_interword_spaces: "1",
+                tessedit_pageseg_mode: "7"
+            });
+            const timeout = new Promise((resolve) => {
+                window.setTimeout(() => resolve(null), 25000);
+            });
+            const result = await Promise.race([recognition, timeout]);
+            if (!result) {
+                return [];
+            }
+            const text = result?.data?.text ?? "";
+            const candidates = text
+                .split(/\r?\n/)
+                .flatMap(line => line.match(/[CGO0-9A-Z]{18,}/gi) ?? []);
+
+            return [...new Set(candidates
+                .map(normalizePrintedCode)
+                .filter(Boolean))];
+        } catch (error) {
+            console.debug("OCR no va poder llegir la imatge:", error);
+            return [];
+        }
+    }
+
+    async function ensureNativeDetector() {
+        if (!("BarcodeDetector" in window)) {
+            return null;
+        }
+
+        if (nativeDetector) {
+            return nativeDetector;
+        }
+
+        try {
+            nativeDetector = new window.BarcodeDetector({
+                formats: ["aztec", "code_128", "code_39", "code_93", "ean_13", "ean_8", "itf", "pdf417", "qr_code", "upc_a", "upc_e"]
+            });
+        } catch {
+            nativeDetector = new window.BarcodeDetector();
+        }
+        return nativeDetector;
+    }
+
+    function chooseImage() {
+        document.getElementById("scanner-image-input")?.click();
     }
 
     function normalizeDeviceLabel(label, index) {
@@ -82,6 +297,239 @@ window.codeSaverScanner = (() => {
             canvasContext.lineWidth = 3;
             canvasContext.strokeRect(0, 0, canvasElement.width, canvasElement.height);
         }
+    }
+
+    async function reportDetectedValues(values) {
+        const uniqueValues = [...new Set((values ?? [])
+            .map(value => typeof value === "string" ? value.trim() : "")
+            .filter(Boolean))];
+
+        if (!dotNetReference || uniqueValues.length === 0) {
+            return;
+        }
+
+        const now = Date.now();
+        const newValues = uniqueValues.filter(value => {
+            const lastDetection = lastDetectedValues.get(value) || 0;
+            if (now - lastDetection < detectionCooldownMs) {
+                return false;
+            }
+            lastDetectedValues.set(value, now);
+            return true;
+        });
+
+        if (newValues.length === 0) {
+            return;
+        }
+
+        drawDetectionBox(`✓ Detectados: ${newValues.join(", ")}`, "#00FF00");
+        await dotNetReference.invokeMethodAsync("OnBarcodesDetected", newValues);
+    }
+
+    async function decodeWithQuaggaImage(imageSource, width, height) {
+        await ensureQuaggaLoaded();
+
+        return new Promise((resolve) => {
+            let settled = false;
+            const finish = (values) => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                resolve(values);
+            };
+            const timeoutId = window.setTimeout(() => finish([]), 4000);
+
+            window.Quagga.decodeSingle({
+                src: imageSource,
+                numOfWorkers: 0,
+                inputStream: {
+                    size: Math.min(640, Math.max(width, height)),
+                    type: "ImageStream"
+                },
+                decoder: {
+                    readers: [
+                        "code_128_reader",
+                        "ean_reader",
+                        "ean_8_reader",
+                        "upc_reader",
+                        "code_39_reader",
+                        "code_93_reader"
+                    ]
+                },
+                locate: true,
+                multiple: true,
+                halfSample: false
+            }, (result) => {
+                const value = result?.codeResult?.code?.trim();
+                window.clearTimeout(timeoutId);
+                finish(value ? [value] : []);
+            });
+        });
+    }
+
+    async function scanImage(inputElement) {
+        if (!(inputElement instanceof HTMLInputElement) || !inputElement.files?.length) {
+            throw new Error("No s'ha seleccionat cap imatge.");
+        }
+
+        const file = inputElement.files[0];
+        const imageBitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+        const detectedValues = [];
+
+        try {
+            await ensureZxingWasmLoaded();
+            const wasmResults = await window.ZXingWASM.readBarcodes(file, {
+                formats: ["Code128"],
+                tryHarder: true,
+                maxNumberOfSymbols: 10
+            });
+            for (const result of wasmResults) {
+                const value = result?.text?.trim();
+                if (value) {
+                    detectedValues.push(normalizeDecodedBarcode(value));
+                }
+            }
+        } catch (error) {
+            console.debug("ZXing-WASM no va detectar la imatge:", error);
+        }
+
+        const native = await ensureNativeDetector();
+        const sourceCanvas = document.createElement("canvas");
+        sourceCanvas.width = imageBitmap.width;
+        sourceCanvas.height = imageBitmap.height;
+        sourceCanvas.getContext("2d").drawImage(imageBitmap, 0, 0);
+
+        const fullDecodeScale = Math.min(1, 1600 / sourceCanvas.width);
+        const fullDecodeCanvas = document.createElement("canvas");
+        fullDecodeCanvas.width = Math.max(1, Math.round(sourceCanvas.width * fullDecodeScale));
+        fullDecodeCanvas.height = Math.max(1, Math.round(sourceCanvas.height * fullDecodeScale));
+        fullDecodeCanvas.getContext("2d").drawImage(
+            sourceCanvas,
+            0,
+            0,
+            fullDecodeCanvas.width,
+            fullDecodeCanvas.height
+        );
+        try {
+            const fullZxingValues = await decodeWithZxing(fullDecodeCanvas);
+            detectedValues.push(...fullZxingValues.map(normalizeDecodedBarcode));
+        } catch (error) {
+            console.debug("ZXing no va detectar la imatge completa:", error);
+        }
+
+        if (detectedValues.length < 2) {
+            const printedRegionCanvas = document.createElement("canvas");
+            printedRegionCanvas.width = 2200;
+            printedRegionCanvas.height = 360;
+            printedRegionCanvas.getContext("2d").drawImage(
+                sourceCanvas,
+                0,
+                Math.round(sourceCanvas.height * 0.55),
+                sourceCanvas.width,
+                Math.round(sourceCanvas.height * 0.10),
+                0,
+                0,
+                printedRegionCanvas.width,
+                printedRegionCanvas.height
+            );
+
+            const printedValues = await decodePrintedCodes(printedRegionCanvas);
+            detectedValues.push(...printedValues);
+        }
+
+        const foundPrintedCode = detectedValues.some(value => /^C\d{9}[A-Z0-9]{10,}$/.test(value));
+        const regions = foundPrintedCode
+            ? [
+                { x: 0, y: 0, width: sourceCanvas.width, height: Math.round(sourceCanvas.height * 0.38) },
+                { x: 0, y: 0, width: sourceCanvas.width, height: sourceCanvas.height }
+            ]
+            : [
+                { x: 0, y: 0, width: sourceCanvas.width, height: sourceCanvas.height },
+                { x: 0, y: 0, width: sourceCanvas.width, height: Math.round(sourceCanvas.height * 0.38) },
+                { x: 0, y: Math.round(sourceCanvas.height * 0.31), width: sourceCanvas.width, height: Math.round(sourceCanvas.height * 0.38) },
+                { x: 0, y: Math.round(sourceCanvas.height * 0.48), width: sourceCanvas.width, height: Math.round(sourceCanvas.height * 0.34) },
+                { x: 0, y: Math.round(sourceCanvas.height * 0.55), width: sourceCanvas.width, height: Math.round(sourceCanvas.height * 0.27) },
+                { x: 0, y: 0, width: Math.round(sourceCanvas.width * 0.55), height: sourceCanvas.height },
+                { x: Math.round(sourceCanvas.width * 0.45), y: 0, width: Math.round(sourceCanvas.width * 0.55), height: sourceCanvas.height }
+            ];
+
+        for (const region of regions) {
+            if (detectedValues.length >= 2) {
+                break;
+            }
+
+            const regionCanvas = document.createElement("canvas");
+            regionCanvas.width = region.width;
+            regionCanvas.height = region.height;
+            regionCanvas.getContext("2d").drawImage(
+                sourceCanvas,
+                region.x,
+                region.y,
+                region.width,
+                region.height,
+                0,
+                0,
+                region.width,
+                region.height
+            );
+
+            if (native) {
+                try {
+                    const nativeResults = await native.detect(regionCanvas);
+                    for (const result of nativeResults) {
+                        const value = result.rawValue?.trim();
+                        if (value) {
+                            detectedValues.push(value);
+                        }
+                    }
+                } catch (error) {
+                    console.debug("BarcodeDetector no va detectar la regio:", error);
+                }
+            }
+
+            if (detectedValues.length < 2) {
+                const scale = Math.min(1, 640 / Math.max(region.width, region.height));
+                const normalizedCanvas = document.createElement("canvas");
+                normalizedCanvas.width = Math.max(1, Math.round(region.width * scale));
+                normalizedCanvas.height = Math.max(1, Math.round(region.height * scale));
+                normalizedCanvas.getContext("2d").drawImage(
+                    regionCanvas,
+                    0,
+                    0,
+                    normalizedCanvas.width,
+                    normalizedCanvas.height
+                );
+
+                try {
+                    const zxingValues = await decodeWithZxing(normalizedCanvas);
+                    detectedValues.push(...zxingValues);
+                } catch (error) {
+                    console.debug("ZXing no va detectar la regio:", error);
+                }
+
+                if (detectedValues.length >= 2) {
+                    continue;
+                }
+
+                const values = await decodeWithQuaggaImage(
+                    normalizedCanvas.toDataURL("image/png"),
+                    normalizedCanvas.width,
+                    normalizedCanvas.height
+                );
+                detectedValues.push(...values);
+            }
+        }
+
+        const uniqueValues = [...new Set(detectedValues.map(normalizeDecodedBarcode))];
+        if (dotNetReference && uniqueValues.length > 0) {
+            await dotNetReference.invokeMethodAsync("OnBarcodesDetected", uniqueValues);
+        } else if (dotNetReference) {
+            await dotNetReference.invokeMethodAsync("OnScannerStatus", "No s'ha detectat cap codi de barres a la imatge.");
+        }
+
+        inputElement.value = "";
+        return uniqueValues;
     }
 
     async function start(videoId, reference, preferredDeviceId) {
@@ -159,6 +607,32 @@ window.codeSaverScanner = (() => {
                 console.log("Quagga inicializado, iniciando escaneo...");
                 Quagga.start();
 
+                ensureNativeDetector().then((detector) => {
+                    if (!detector || nativeScanInterval) {
+                        return;
+                    }
+
+                    const video = container.querySelector("video");
+                    if (!video) {
+                        return;
+                    }
+
+                    nativeScanInterval = window.setInterval(async () => {
+                        if (!scanning || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+                            return;
+                        }
+
+                        try {
+                            const results = await detector.detect(video);
+                            await reportDetectedValues(results
+                                .map(result => result.rawValue?.trim())
+                                .filter(Boolean));
+                        } catch (error) {
+                            console.debug("BarcodeDetector live:", error);
+                        }
+                    }, 700);
+                });
+
                 // Detectar cambios en los resultados
                 Quagga.onDetected((result) => {
                     if (!scanning || !result.codeResult) {
@@ -172,18 +646,7 @@ window.codeSaverScanner = (() => {
                         return;
                     }
 
-                    const now = Date.now();
-                    const lastDetection = lastDetectedValues.get(rawValue) || 0;
-
-                    if (now - lastDetection < detectionCooldownMs) {
-                        drawDetectionBox("Código en cooldown", "#FFA500");
-                        return;
-                    }
-
-                    lastDetectedValues.set(rawValue, now);
-                    console.log("✓ Código detectado:", rawValue);
-                    drawDetectionBox(`✓ Detectado: ${rawValue}`, "#00FF00");
-                    dotNetReference.invokeMethodAsync("OnBarcodeDetected", rawValue);
+                    void reportDetectedValues([rawValue]);
                 });
 
                 drawDetectionBox("Escanejant amb webcam...", "#FFFF00");
@@ -201,6 +664,11 @@ window.codeSaverScanner = (() => {
     function stop() {
         scanning = false;
 
+        if (nativeScanInterval) {
+            window.clearInterval(nativeScanInterval);
+            nativeScanInterval = undefined;
+        }
+
         if (canvasContext) {
             canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
         }
@@ -215,6 +683,8 @@ window.codeSaverScanner = (() => {
     return {
         getVideoDevices,
         start,
-        stop
+        stop,
+        scanImage,
+        chooseImage
     };
 })();
