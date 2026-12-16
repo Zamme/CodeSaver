@@ -1,4 +1,7 @@
 .saved-codes-container {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     max-width: 900px;
     margin: 0 auto;
 }
@@ -12,12 +15,17 @@
 
 .saved-codes-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
     gap: 1rem;
+    min-width: 0;
+    width: 100%;
 }
 
 .saved-code-group {
     grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     background: #f7f7f7;
     border: 1px solid #dcdcdc;
     border-radius: 12px;
@@ -37,11 +45,16 @@
 
 .saved-code-group-items {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
     gap: 1rem;
+    min-width: 0;
+    width: 100%;
 }
 
 .saved-code-card {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     background: #fff;
     border: 1px solid #dcdcdc;
     border-radius: 12px;
@@ -59,6 +72,10 @@
 
 .saved-code-card img {
     width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 180px;
+    object-fit: contain;
     background: #fff;
     border: 1px solid #efefef;
     border-radius: 8px;
@@ -74,4 +91,26 @@
 .saved-code-card button {
     align-self: flex-start;
     margin-top: auto;
+}
+
+@media (max-width: 600px) {
+    .saved-codes-container,
+    .saved-codes-list,
+    .saved-code-group,
+    .saved-code-group-items {
+        max-width: 100%;
+    }
+
+    .saved-codes-list,
+    .saved-code-group-items {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .saved-code-group {
+        padding: 0.75rem;
+    }
+
+    .saved-code-card {
+        padding: 0.75rem;
+    }
 }

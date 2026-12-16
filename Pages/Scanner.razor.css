@@ -68,6 +68,21 @@
     width: 100%;
 }
 
+#scanner-container {
+    width: 100%;
+    height: 560px;
+    min-height: 320px;
+    overflow: hidden;
+    background: #000;
+    border-radius: 12px;
+}
+
+#scanner-container video {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover;
+}
+
 .scanner-canvas {
     position: absolute;
     top: 0;
@@ -208,6 +223,91 @@
 }
 
 @media (max-width: 600px) {
+    .scanner-container {
+        max-width: none;
+        width: 100vw;
+        margin-left: calc(50% - 50vw);
+        padding: 0;
+    }
+
+    .scanner-container > h1,
+    .scanner-container > p,
+    .scanner-saved-link,
+    .scanner-camera-selector {
+        margin-left: 0.75rem;
+        margin-right: 0.75rem;
+    }
+
+    .scanner-container > h1 {
+        display: none;
+    }
+
+    .scanner-container > p {
+        display: none;
+    }
+
+    .scanner-camera-selector {
+        display: none;
+    }
+
+    .scanner-saved-link {
+        display: none;
+    }
+
+    .scanner-mobile-stage {
+        position: relative;
+        width: 100vw;
+        height: calc(100svh - 3.5rem);
+        min-height: 520px;
+        background: #000;
+    }
+
+    .scanner-video-container {
+        display: block;
+        width: 100vw;
+        height: 100%;
+    }
+
+    #scanner-container {
+        width: 100vw;
+        height: 100%;
+        min-height: 520px;
+        max-height: none;
+        border-radius: 0;
+    }
+
+    .scanner-canvas {
+        border-radius: 0;
+    }
+
+    .scanner-mobile-stage .scanner-status {
+        position: absolute;
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: 4.25rem;
+        z-index: 20;
+        margin: 0;
+        padding: 0.45rem 0.75rem;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.72);
+        color: #fff;
+        text-align: center;
+    }
+
+    .scanner-mobile-stage .scanner-image-actions {
+        position: absolute;
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: 1rem;
+        z-index: 20;
+        margin: 0;
+    }
+
+    .scanner-results {
+        margin: 0.75rem;
+        border-radius: 8px;
+    }
+
     .scanner-result-card {
         padding: 0.75rem;
     }
