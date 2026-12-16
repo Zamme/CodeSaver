@@ -61,7 +61,7 @@ window.codeSaverSavedCodes = (() => {
         return canvas.toDataURL("image/png");
     }
 
-    async function saveFromScan(numericCode) {
+    async function saveFromScan(numericCode, groupId) {
         if (!isAlphanumericCode(numericCode)) {
             throw new Error("Només es poden guardar codis alfanumèrics.");
         }
@@ -69,6 +69,13 @@ window.codeSaverSavedCodes = (() => {
         const code = numericCode.trim();
         const codes = readCodes();
         if (codes.some(item => item.numericValue === code)) {
+            if (groupId) {
+                const existingCode = codes.find(item => item.numericValue === code);
+                if (!existingCode.groupId) {
+                    existingCode.groupId = groupId;
+                    writeCodes(codes);
+                }
+            }
             return false;
         }
 
@@ -76,7 +83,8 @@ window.codeSaverSavedCodes = (() => {
         codes.unshift({
             numericValue: code,
             barcodeDataUrl,
-            savedAt: new Date().toISOString()
+            savedAt: new Date().toISOString(),
+            ...(groupId ? { groupId } : {})
         });
 
         writeCodes(codes);

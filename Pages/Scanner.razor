@@ -66,7 +66,7 @@
                     <div class="scanner-result-group">
                         @if (codeGroup.Count > 1)
                         {
-                            <div class="scanner-group-badge">@codeGroup.Count codis detectats</div>
+                            <div class="scanner-group-badge">@codeGroup.Count codis de la mateixa imatge</div>
                         }
                         <div class="scanner-group-items">
                             @foreach (var detectedCode in codeGroup)
@@ -249,6 +249,7 @@
             return;
         }
 
+        var groupId = newlyDetected.Count > 1 ? Guid.NewGuid().ToString("N") : null;
         var detectedGroup = new DetectedCodeGroup();
         foreach (var value in newlyDetected)
         {
@@ -264,7 +265,7 @@
 
                     if (!savedNumericCodes.Contains(numericValue))
                     {
-                        var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", numericValue);
+                        var wasSaved = await JS.InvokeAsync<bool>("codeSaverSavedCodes.saveFromScan", numericValue, groupId);
                         if (wasSaved)
                         {
                             savedNumericCodes.Add(numericValue);

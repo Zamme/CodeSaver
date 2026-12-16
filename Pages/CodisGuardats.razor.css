@@ -16,6 +16,31 @@
     gap: 1rem;
 }
 
+.saved-code-group {
+    grid-column: 1 / -1;
+    background: #f7f7f7;
+    border: 1px solid #dcdcdc;
+    border-radius: 12px;
+    padding: 1rem;
+}
+
+.saved-code-group-badge {
+    display: inline-block;
+    background: #007bff;
+    color: white;
+    border-radius: 20px;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 0.75rem;
+}
+
+.saved-code-group-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+}
+
 .saved-code-card {
     background: #fff;
     border: 1px solid #dcdcdc;
