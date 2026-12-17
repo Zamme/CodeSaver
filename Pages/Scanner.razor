@@ -46,7 +46,7 @@
     }
     else
     {
-        <div class="scanner-mode-header">
+        <div class="scanner-mode-header @(activeMode == ScannerMode.CapturePhoto ? "scanner-capture-header" : null)">
             <button type="button" class="btn btn-outline-secondary" @onclick="ShowModeMenuAsync">← Tornar a les opcions</button>
             <strong>@GetActiveModeTitle()</strong>
         </div>

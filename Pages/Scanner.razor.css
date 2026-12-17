@@ -409,6 +409,81 @@
         margin: 0;
     }
 
+    .scanner-capture-header {
+        position: fixed;
+        top: 0.75rem;
+        left: 0.75rem;
+        right: 0.75rem;
+        z-index: 1030;
+        margin: 0;
+        color: #fff;
+    }
+
+    .scanner-capture-header .btn {
+        background: rgba(0, 0, 0, 0.72);
+        border-color: rgba(255, 255, 255, 0.55);
+        color: #fff;
+    }
+
+    .scanner-capture-header strong {
+        display: none;
+    }
+
+    .scanner-capture-mode {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        width: 100vw;
+        height: 100svh;
+        min-height: 520px;
+        margin: 0 !important;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: #000;
+        display: block;
+    }
+
+    .scanner-capture-mode .scanner-photo-container {
+        width: 100vw;
+        height: 100svh;
+        min-height: 520px;
+        border-radius: 0;
+        background: #000;
+    }
+
+    .scanner-capture-mode .scanner-photo-container video {
+        width: 100vw;
+        height: 100svh;
+        min-height: 520px;
+        object-fit: cover;
+    }
+
+    .scanner-capture-mode .scanner-photo-actions {
+        position: fixed;
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: 1rem;
+        z-index: 1030;
+    }
+
+    .scanner-capture-mode .scanner-photo-actions .btn {
+        min-width: 180px;
+    }
+
+    .scanner-capture-mode .scanner-status {
+        position: fixed;
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: 4.25rem;
+        z-index: 1030;
+        margin: 0;
+        padding: 0.45rem 0.75rem;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.72);
+        color: #fff;
+    }
+
     .scanner-results {
         margin: 0.75rem;
         border-radius: 8px;
