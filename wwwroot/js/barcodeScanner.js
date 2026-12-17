@@ -10,6 +10,8 @@ window.codeSaverScanner = (() => {
     let zxingWasmPromise;
     let nativeDetector;
     let nativeScanInterval;
+    let liveScanBusy = false;
+    let liveOcrAt = 0;
 
     const detectionCooldownMs = 1200;
 
@@ -256,6 +258,92 @@ window.codeSaverScanner = (() => {
         return nativeDetector;
     }
 
+    async function decodeWithZxingWasmSource(source) {
+        await ensureZxingWasmLoaded();
+        const results = await window.ZXingWASM.readBarcodes(source, {
+            formats: ["Code128"],
+            tryHarder: true,
+            maxNumberOfSymbols: 10
+        });
+
+        return (results ?? [])
+            .map(result => result?.text?.trim())
+            .filter(Boolean)
+            .map(normalizeDecodedBarcode);
+    }
+
+    function captureVideoFrame(video) {
+        if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+            return null;
+        }
+
+        const sourceWidth = video.videoWidth || video.width || 640;
+        const sourceHeight = video.videoHeight || video.height || 480;
+        const scale = Math.min(1, 1280 / Math.max(sourceWidth, sourceHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+        canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+        canvas.getContext("2d", { willReadFrequently: true }).drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    }
+
+    async function decodeLiveFrame(video) {
+        const frameCanvas = captureVideoFrame(video);
+        if (!frameCanvas) {
+            return [];
+        }
+
+        const detectedValues = [];
+
+        try {
+            detectedValues.push(...await decodeWithZxingWasmSource(frameCanvas));
+        } catch (error) {
+            console.debug("ZXing-WASM live:", error);
+        }
+
+        try {
+            const native = await ensureNativeDetector();
+            if (native) {
+                const nativeResults = await native.detect(frameCanvas);
+                detectedValues.push(...nativeResults
+                    .map(result => result.rawValue?.trim())
+                    .filter(Boolean)
+                    .map(normalizeDecodedBarcode));
+            }
+        } catch (error) {
+            console.debug("BarcodeDetector live:", error);
+        }
+
+        if (detectedValues.length === 0) {
+            try {
+                detectedValues.push(...await decodeWithZxing(frameCanvas));
+            } catch (error) {
+                console.debug("ZXing live:", error);
+            }
+        }
+
+        if (detectedValues.length === 0 && Date.now() >= liveOcrAt) {
+            liveOcrAt = Date.now() + 3500;
+            const printedRegionCanvas = document.createElement("canvas");
+            printedRegionCanvas.width = 2200;
+            printedRegionCanvas.height = 360;
+            printedRegionCanvas.getContext("2d").drawImage(
+                frameCanvas,
+                0,
+                Math.round(frameCanvas.height * 0.58),
+                frameCanvas.width,
+                Math.round(frameCanvas.height * 0.12),
+                0,
+                0,
+                printedRegionCanvas.width,
+                printedRegionCanvas.height
+            );
+            detectedValues.push(...await decodePrintedCodes(printedRegionCanvas));
+        }
+
+        return [...new Set(detectedValues.map(normalizeDecodedBarcode).filter(Boolean))];
+    }
+
     function chooseImage() {
         document.getElementById("scanner-image-input")?.click();
     }
@@ -314,8 +402,14 @@ window.codeSaverScanner = (() => {
     }
 
     async function reportDetectedValues(values) {
+        if (!scanning) {
+            return;
+        }
+
         const uniqueValues = [...new Set((values ?? [])
             .map(value => typeof value === "string" ? value.trim() : "")
+            .filter(Boolean)
+            .map(normalizeDecodedBarcode)
             .filter(Boolean))];
 
         if (!dotNetReference || uniqueValues.length === 0) {
@@ -632,31 +726,22 @@ window.codeSaverScanner = (() => {
                 console.log("Quagga inicializado, iniciando escaneo...");
                 Quagga.start();
 
-                ensureNativeDetector().then((detector) => {
-                    if (!detector || nativeScanInterval) {
-                        return;
-                    }
-
-                    const video = container.querySelector("video");
-                    if (!video) {
-                        return;
-                    }
-
+                const video = container.querySelector("video");
+                if (video) {
                     nativeScanInterval = window.setInterval(async () => {
-                        if (!scanning || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+                        if (!scanning || liveScanBusy) {
                             return;
                         }
 
+                        liveScanBusy = true;
                         try {
-                            const results = await detector.detect(video);
-                            await reportDetectedValues(results
-                                .map(result => result.rawValue?.trim())
-                                .filter(Boolean));
-                        } catch (error) {
-                            console.debug("BarcodeDetector live:", error);
+                            const values = await decodeLiveFrame(video);
+                            await reportDetectedValues(values);
+                        } finally {
+                            liveScanBusy = false;
                         }
                     }, 700);
-                });
+                }
 
                 // Detectar cambios en los resultados
                 Quagga.onDetected((result) => {
@@ -688,6 +773,8 @@ window.codeSaverScanner = (() => {
 
     function stop() {
         scanning = false;
+        liveScanBusy = false;
+        liveOcrAt = 0;
 
         if (nativeScanInterval) {
             window.clearInterval(nativeScanInterval);
