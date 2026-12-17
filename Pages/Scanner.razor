@@ -6,20 +6,6 @@
 <PageTitle>Escàner</PageTitle>
 
 <div class="scanner-container">
-    @if (showPermissionPopup)
-    {
-        <div class="scanner-permission-overlay" role="dialog" aria-modal="true" aria-labelledby="cameraPermissionTitle">
-            <div class="scanner-permission-popup">
-                <h2 id="cameraPermissionTitle">Permís de càmera</h2>
-                <p>Per escanejar codis de barres necessitem accés a la càmera.</p>
-                <div class="scanner-permission-actions">
-                    <button class="btn btn-primary" @onclick="RequestCameraPermissionAsync">Permetre càmera</button>
-                    <button class="btn btn-outline-secondary" @onclick="DismissPermissionPopup">Ara no</button>
-                </div>
-            </div>
-        </div>
-    }
-
     @if (!string.IsNullOrEmpty(notificationMessage))
     {
         <div class="scanner-notification @notificationClass" role="alert">
@@ -29,34 +15,88 @@
     }
 
     <h1>Escàner de codis de barres</h1>
-    <p>Fes servir la càmera posterior al mòbil o la webcam a l'ordinador per detectar codis.</p>
+    <p>Tria com vols detectar els codis.</p>
     <button class="btn btn-link scanner-saved-link" @onclick="GoToSavedCodes">Anar a Veure Guardats</button>
 
-    <div class="scanner-camera-selector">
-        <label for="cameraSelector">Càmera</label>
-        <select id="cameraSelector" class="form-select" value="@selectedDeviceId" @onchange="OnCameraChangedAsync" disabled="@(cameraDevices.Count == 0)">
-            <option value="">Selecció automàtica</option>
-            @foreach (var device in cameraDevices)
+    @if (activeMode is null)
+    {
+        <div class="scanner-mode-menu" aria-label="Opcions d'escaneig">
+            <button type="button" class="scanner-mode-card" @onclick="UseSavedPhotoAsync">
+                <span class="scanner-mode-icon" aria-hidden="true">▣</span>
+                <span>
+                    <strong>Des de foto guardada</strong>
+                    <small>Carrega una fotografia del mòbil o l'ordinador.</small>
+                </span>
+            </button>
+            <button type="button" class="scanner-mode-card" @onclick="UseCapturePhotoAsync">
+                <span class="scanner-mode-icon" aria-hidden="true">●</span>
+                <span>
+                    <strong>Des de foto a fer</strong>
+                    <small>Obre la càmera per fer una fotografia i escanejar-la.</small>
+                </span>
+            </button>
+            <button type="button" class="scanner-mode-card" @onclick="UseLiveCameraAsync">
+                <span class="scanner-mode-icon" aria-hidden="true">◉</span>
+                <span>
+                    <strong>Des de càmera en temps real</strong>
+                    <small>Detecta codis mentre es mostra la càmera.</small>
+                </span>
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="scanner-mode-header">
+            <button type="button" class="btn btn-outline-secondary" @onclick="ShowModeMenuAsync">← Tornar a les opcions</button>
+            <strong>@GetActiveModeTitle()</strong>
+        </div>
+
+        @if (activeMode == ScannerMode.LiveCamera)
+        {
+            <div class="scanner-camera-selector">
+                <label for="cameraSelector">Càmera</label>
+                <select id="cameraSelector" class="form-select" value="@selectedDeviceId" @onchange="OnCameraChangedAsync" disabled="@(cameraDevices.Count == 0)">
+                    <option value="">Selecció automàtica</option>
+                    @foreach (var device in cameraDevices)
+                    {
+                        <option value="@device.DeviceId">@device.Label</option>
+                    }
+                </select>
+            </div>
+
+            <div class="scanner-mobile-stage">
+                <div class="scanner-video-container">
+                    <div id="scanner-container" style="width: 100%; position: relative;"></div>
+                    <canvas id="scanner-canvas" class="scanner-canvas"></canvas>
+                </div>
+                <p class="scanner-status">@statusMessage</p>
+            </div>
+        }
+        else
+        {
+            @if (activeMode == ScannerMode.SavedPhoto)
             {
-                <option value="@device.DeviceId">@device.Label</option>
+                <div class="scanner-photo-mode">
+                    <div class="scanner-photo-actions">
+                        <input @ref="savedImageInput" id="scanner-saved-image-input" type="file" accept="image/*"
+                               class="scanner-image-input" @onchange="OnImageSelectedAsync" />
+                        <label for="scanner-saved-image-input" class="btn btn-primary">Carregar una fotografia</label>
+                        <p class="scanner-status">@statusMessage</p>
+                    </div>
+                </div>
             }
-        </select>
-    </div>
-
-    <div class="scanner-mobile-stage">
-        <div class="scanner-video-container">
-            <div id="scanner-container" style="width: 100%; position: relative;"></div>
-            <canvas id="scanner-canvas" class="scanner-canvas"></canvas>
-        </div>
-
-        <p class="scanner-status">@statusMessage</p>
-
-        <div class="scanner-image-actions">
-            <button type="button" class="btn btn-primary" @onclick="ChooseImageAsync">Escanejar una fotografia</button>
-            <input @ref="imageInput" id="scanner-image-input" type="file" accept="image/*" capture="environment"
-                   class="scanner-image-input" @onchange="OnImageSelectedAsync" />
-        </div>
-    </div>
+            else
+            {
+                <div class="scanner-photo-mode scanner-capture-mode">
+                    <div id="scanner-photo-container" class="scanner-photo-container"></div>
+                    <div class="scanner-photo-actions">
+                        <button type="button" class="btn btn-primary" @onclick="CapturePhotoAsync">Fer una fotografia</button>
+                        <p class="scanner-status">@statusMessage</p>
+                    </div>
+                </div>
+            }
+        }
+    }
 
     @if (detectedCodes.Count > 0)
     {
@@ -114,26 +154,38 @@
     private readonly List<DetectedCodeGroup> detectedCodes = [];
     private readonly List<CameraDevice> cameraDevices = [];
     private readonly HashSet<string> savedNumericCodes = [];
-    private string statusMessage = "Prem en \"Permetre càmera\" per iniciar l'escàner.";
+    private string statusMessage = "Tria una opció d'escaneig.";
     private string? selectedDeviceId;
     private bool scannerStarted;
-    private bool showPermissionPopup = true;
     private string? notificationMessage;
     private string notificationClass = "success";
     private CancellationTokenSource? notificationCts;
-    private ElementReference imageInput;
+    private ElementReference savedImageInput;
+    private ScannerMode? activeMode;
+    private bool liveStartPending;
+    private bool captureStartPending;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (firstRender)
         {
-            return;
+            dotNetReference = DotNetObjectReference.Create(this);
+
+            await LoadCameraDevicesAsync();
+            await LoadSavedCodesAsync();
         }
 
-        dotNetReference = DotNetObjectReference.Create(this);
+        if (liveStartPending)
+        {
+            liveStartPending = false;
+            await RequestCameraPermissionAsync();
+        }
 
-        await LoadCameraDevicesAsync();
-        await LoadSavedCodesAsync();
+        if (captureStartPending)
+        {
+            captureStartPending = false;
+            await StartPhotoCaptureAsync();
+        }
     }
 
     private async Task OnCameraChangedAsync(ChangeEventArgs args)
@@ -150,15 +202,121 @@
     {
         if (await StartScannerAsync())
         {
-            showPermissionPopup = false;
             await LoadCameraDevicesAsync();
         }
     }
 
-    private void DismissPermissionPopup()
+    private async Task UseSavedPhotoAsync()
     {
-        showPermissionPopup = false;
+        await StopScannerAsync();
+        await StopPhotoCaptureAsync();
+        activeMode = ScannerMode.SavedPhoto;
+        statusMessage = "Selecciona una fotografia guardada.";
+        StateHasChanged();
     }
+
+    private async Task UseCapturePhotoAsync()
+    {
+        await StopScannerAsync();
+        await StopPhotoCaptureAsync();
+        activeMode = ScannerMode.CapturePhoto;
+        statusMessage = "Obrint la càmera...";
+        captureStartPending = true;
+        StateHasChanged();
+    }
+
+    private async Task StartPhotoCaptureAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("codeSaverScanner.startCapture", "scanner-photo-container", dotNetReference);
+            statusMessage = "Fes una fotografia.";
+            StateHasChanged();
+        }
+        catch (JSException exception)
+        {
+            statusMessage = $"No es va poder obrir la càmera: {exception.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private async Task CapturePhotoAsync()
+    {
+        try
+        {
+            statusMessage = "Analitzant la fotografia...";
+            StateHasChanged();
+            var values = await JS.InvokeAsync<string[]>("codeSaverScanner.capturePhoto");
+            if (values is null || values.Length == 0)
+            {
+                statusMessage = "No s'ha detectat cap codi de barres a la fotografia.";
+                StateHasChanged();
+            }
+        }
+        catch (JSException exception)
+        {
+            statusMessage = $"No es va poder analitzar la fotografia: {exception.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private async Task UseLiveCameraAsync()
+    {
+        await StopPhotoCaptureAsync();
+        activeMode = ScannerMode.LiveCamera;
+        statusMessage = "Sol·licitant accés a la càmera...";
+        liveStartPending = true;
+        StateHasChanged();
+    }
+
+    private async Task ShowModeMenuAsync()
+    {
+        await StopScannerAsync();
+        await StopPhotoCaptureAsync();
+        activeMode = null;
+        statusMessage = "Tria una opció d'escaneig.";
+        StateHasChanged();
+    }
+
+    private async Task StopPhotoCaptureAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("codeSaverScanner.stopCapture");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private async Task StopScannerAsync()
+    {
+        if (!scannerStarted)
+        {
+            return;
+        }
+
+        try
+        {
+            await JS.InvokeVoidAsync("codeSaverScanner.stop");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+
+        scannerStarted = false;
+    }
+
+    private string GetActiveModeTitle() => activeMode switch
+    {
+        ScannerMode.SavedPhoto => "Foto guardada",
+        ScannerMode.CapturePhoto => "Foto a fer",
+        ScannerMode.LiveCamera => "Càmera en temps real",
+        _ => string.Empty
+    };
 
     private async Task<bool> StartScannerAsync()
     {
@@ -183,17 +341,13 @@
         }
     }
 
-    private async Task ChooseImageAsync()
-    {
-        await JS.InvokeVoidAsync("codeSaverScanner.chooseImage");
-    }
-
     private async Task OnImageSelectedAsync(ChangeEventArgs _)
     {
         try
         {
             statusMessage = "Analitzant la fotografia...";
             StateHasChanged();
+            var imageInput = savedImageInput;
             var values = await JS.InvokeAsync<string[]>("codeSaverScanner.scanImage", imageInput);
             if (values is null || values.Length == 0)
             {
@@ -340,6 +494,17 @@
 
     public async ValueTask DisposeAsync()
     {
+        try
+        {
+            await JS.InvokeVoidAsync("codeSaverScanner.stopCapture");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+
         if (scannerStarted)
         {
             try
@@ -420,5 +585,12 @@
     private sealed class SavedCodeItem
     {
         public string NumericValue { get; set; } = string.Empty;
+    }
+
+    private enum ScannerMode
+    {
+        SavedPhoto,
+        CapturePhoto,
+        LiveCamera
     }
 }

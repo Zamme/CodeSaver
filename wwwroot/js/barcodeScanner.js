@@ -12,6 +12,8 @@ window.codeSaverScanner = (() => {
     let nativeScanInterval;
     let liveScanBusy = false;
     let liveOcrAt = 0;
+    let captureStream;
+    let captureVideo;
 
     const detectionCooldownMs = 1200;
 
@@ -216,7 +218,8 @@ window.codeSaverScanner = (() => {
             const recognition = window.Tesseract.recognize(canvas, "eng", {
                 tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
                 preserve_interword_spaces: "1",
-                tessedit_pageseg_mode: "7"
+                tessedit_pageseg_mode: "7",
+                tessedit_ocr_engine_mode: "1"
             });
             const timeout = new Promise((resolve) => {
                 window.setTimeout(() => resolve(null), 12000);
@@ -324,28 +327,135 @@ window.codeSaverScanner = (() => {
 
         if (detectedValues.length === 0 && Date.now() >= liveOcrAt) {
             liveOcrAt = Date.now() + 3500;
-            const printedRegionCanvas = document.createElement("canvas");
-            printedRegionCanvas.width = 2200;
-            printedRegionCanvas.height = 360;
-            printedRegionCanvas.getContext("2d").drawImage(
-                frameCanvas,
-                0,
-                Math.round(frameCanvas.height * 0.58),
-                frameCanvas.width,
-                Math.round(frameCanvas.height * 0.12),
-                0,
-                0,
-                printedRegionCanvas.width,
-                printedRegionCanvas.height
-            );
-            detectedValues.push(...await decodePrintedCodes(printedRegionCanvas));
+            for (const band of [
+                { y: 0.58, height: 0.12 },
+                { y: 0.60, height: 0.10 }
+            ]) {
+                const printedRegionCanvas = document.createElement("canvas");
+                printedRegionCanvas.width = 2200;
+                printedRegionCanvas.height = 360;
+                const printedContext = printedRegionCanvas.getContext("2d", { willReadFrequently: true });
+                printedContext.filter = "contrast(180%) grayscale(100%)";
+                printedContext.drawImage(
+                    frameCanvas,
+                    0,
+                    Math.round(frameCanvas.height * band.y),
+                    frameCanvas.width,
+                    Math.round(frameCanvas.height * band.height),
+                    0,
+                    0,
+                    printedRegionCanvas.width,
+                    printedRegionCanvas.height
+                );
+
+                const imageData = printedContext.getImageData(0, 0, printedRegionCanvas.width, printedRegionCanvas.height);
+                for (let index = 0; index < imageData.data.length; index += 4) {
+                    const luminance = imageData.data[index] * 0.299
+                        + imageData.data[index + 1] * 0.587
+                        + imageData.data[index + 2] * 0.114;
+                    const threshold = luminance < 150 ? 0 : 255;
+                    imageData.data[index] = threshold;
+                    imageData.data[index + 1] = threshold;
+                    imageData.data[index + 2] = threshold;
+                }
+                printedContext.putImageData(imageData, 0, 0);
+
+                detectedValues.push(...await decodePrintedCodes(printedRegionCanvas));
+                if (detectedValues.some(value => /^C\d{9}[A-Z0-9]{10,}$/.test(value))) {
+                    break;
+                }
+            }
         }
 
         return [...new Set(detectedValues.map(normalizeDecodedBarcode).filter(Boolean))];
     }
 
-    function chooseImage() {
-        document.getElementById("scanner-image-input")?.click();
+    async function startCapture(containerId, reference) {
+        if (!navigator.mediaDevices?.getUserMedia) {
+            throw new Error("Aquest navegador no admet l'accés a la càmera.");
+        }
+
+        await stopCapture();
+        const container = document.getElementById(containerId);
+        if (!container) {
+            throw new Error("No s'ha trobat el contenidor de la càmera.");
+        }
+
+        dotNetReference = reference;
+        captureStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: { ideal: "environment" },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            },
+            audio: false
+        });
+
+        captureVideo = document.createElement("video");
+        captureVideo.autoplay = true;
+        captureVideo.playsInline = true;
+        captureVideo.muted = true;
+        captureVideo.srcObject = captureStream;
+        container.replaceChildren(captureVideo);
+        await captureVideo.play();
+    }
+
+    async function stopCapture() {
+        if (captureStream) {
+            for (const track of captureStream.getTracks()) {
+                track.stop();
+            }
+            captureStream = undefined;
+        }
+        captureVideo = undefined;
+    }
+
+    async function capturePhoto() {
+        if (!captureVideo || captureVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+            throw new Error("La càmera encara no està preparada.");
+        }
+
+        const canvas = captureVideoFrame(captureVideo);
+        if (!canvas) {
+            throw new Error("No s'ha pogut fer la fotografia.");
+        }
+
+        const detectedValues = [];
+        try {
+            detectedValues.push(...await decodeWithZxingWasmSource(canvas));
+        } catch (error) {
+            console.debug("ZXing-WASM no va detectar la fotografia:", error);
+        }
+
+        try {
+            const native = await ensureNativeDetector();
+            if (native) {
+                const nativeResults = await native.detect(canvas);
+                detectedValues.push(...nativeResults
+                    .map(result => result.rawValue?.trim())
+                    .filter(Boolean));
+            }
+        } catch (error) {
+            console.debug("BarcodeDetector no va detectar la fotografia:", error);
+        }
+
+        if (detectedValues.length === 0) {
+            try {
+                detectedValues.push(...await decodeWithZxing(canvas));
+            } catch (error) {
+                console.debug("ZXing no va detectar la fotografia:", error);
+            }
+        }
+
+        const uniqueValues = [...new Set(detectedValues.map(normalizeDecodedBarcode).filter(Boolean))];
+        if (dotNetReference && uniqueValues.length > 0) {
+            await dotNetReference.invokeMethodAsync("OnBarcodesDetected", uniqueValues);
+        }
+        return uniqueValues;
+    }
+
+    function chooseImage(inputId = "scanner-saved-image-input") {
+        document.getElementById(inputId)?.click();
     }
 
     function normalizeDeviceLabel(label, index) {
@@ -627,16 +737,6 @@ window.codeSaverScanner = (() => {
                     console.debug("ZXing no va detectar la regio:", error);
                 }
 
-                if (detectedValues.length >= 2) {
-                    continue;
-                }
-
-                const values = await decodeWithQuaggaImage(
-                    normalizedCanvas.toDataURL("image/png"),
-                    normalizedCanvas.width,
-                    normalizedCanvas.height
-                );
-                detectedValues.push(...values);
             }
         }
 
@@ -781,7 +881,7 @@ window.codeSaverScanner = (() => {
             nativeScanInterval = undefined;
         }
 
-        if (canvasContext) {
+        if (canvasContext && canvasElement instanceof HTMLCanvasElement) {
             canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
         }
 
@@ -796,6 +896,9 @@ window.codeSaverScanner = (() => {
         getVideoDevices,
         start,
         stop,
+        startCapture,
+        stopCapture,
+        capturePhoto,
         scanImage,
         chooseImage
     };

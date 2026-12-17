@@ -98,6 +98,105 @@
     padding-left: 0;
 }
 
+.scanner-mode-menu {
+    display: grid;
+    gap: 0.75rem;
+    margin: 1rem 0;
+}
+
+.scanner-mode-card {
+    width: 100%;
+    min-height: 92px;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    border: 1px solid #d7d7d7;
+    border-radius: 12px;
+    background: #fff;
+    padding: 1rem;
+    text-align: left;
+    color: inherit;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.scanner-mode-card:hover,
+.scanner-mode-card:focus-visible {
+    border-color: #0d6efd;
+    background: #f8fbff;
+}
+
+.scanner-mode-icon {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #0d6efd;
+    color: #fff;
+    font-size: 1.35rem;
+}
+
+.scanner-mode-card span:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.scanner-mode-card small {
+    color: #666;
+}
+
+.scanner-mode-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.75rem 0;
+}
+
+.scanner-photo-mode {
+    min-height: 180px;
+    display: grid;
+    place-items: center;
+    border: 1px dashed #bbb;
+    border-radius: 12px;
+    background: #fafafa;
+    padding: 1rem;
+}
+
+.scanner-photo-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    text-align: center;
+}
+
+.scanner-photo-actions .scanner-status {
+    margin: 0;
+}
+
+.scanner-capture-mode {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    min-height: 320px;
+}
+
+.scanner-photo-container {
+    width: 100%;
+    min-height: 260px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #000;
+}
+
+.scanner-photo-container video {
+    width: 100%;
+    height: 260px;
+    object-fit: cover;
+    display: block;
+}
+
 .scanner-camera-selector {
     margin-bottom: 1rem;
 }
@@ -252,6 +351,13 @@
 
     .scanner-saved-link {
         display: none;
+    }
+
+    .scanner-mode-menu,
+    .scanner-mode-header,
+    .scanner-photo-mode {
+        margin-left: 0.75rem;
+        margin-right: 0.75rem;
     }
 
     .scanner-mobile-stage {
