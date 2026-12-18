@@ -14,8 +14,45 @@ window.codeSaverScanner = (() => {
     let liveOcrAt = 0;
     let captureStream;
     let captureVideo;
+    let beepContext;
 
     const detectionCooldownMs = 1200;
+
+    async function unlockBeep() {
+        try {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) {
+                return;
+            }
+            if (!beepContext) {
+                beepContext = new AudioContextClass();
+            }
+            if (beepContext.state === "suspended") {
+                await beepContext.resume();
+            }
+        } catch (error) {
+            console.debug("No s'ha pogut activar el so de detecció:", error);
+        }
+    }
+
+    async function playDetectionBeep() {
+        await unlockBeep();
+        if (!beepContext) {
+            return;
+        }
+
+        const oscillator = beepContext.createOscillator();
+        const gain = beepContext.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(880, beepContext.currentTime);
+        gain.gain.setValueAtTime(0.0001, beepContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.18, beepContext.currentTime + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, beepContext.currentTime + 0.16);
+        oscillator.connect(gain);
+        gain.connect(beepContext.destination);
+        oscillator.start(beepContext.currentTime);
+        oscillator.stop(beepContext.currentTime + 0.17);
+    }
 
     async function ensureQuaggaLoaded() {
         if (window.Quagga) {
@@ -391,6 +428,17 @@ window.codeSaverScanner = (() => {
             audio: false
         });
 
+        const captureTrack = captureStream.getVideoTracks()[0];
+        if (captureTrack?.applyConstraints) {
+            try {
+                await captureTrack.applyConstraints({
+                    advanced: [{ zoom: 1 }]
+                });
+            } catch (error) {
+                console.debug("La càmera no permet restablir el zoom:", error);
+            }
+        }
+
         captureVideo = document.createElement("video");
         captureVideo.autoplay = true;
         captureVideo.playsInline = true;
@@ -449,6 +497,7 @@ window.codeSaverScanner = (() => {
 
         const uniqueValues = [...new Set(detectedValues.map(normalizeDecodedBarcode).filter(Boolean))];
         if (dotNetReference && uniqueValues.length > 0) {
+            await playDetectionBeep();
             await dotNetReference.invokeMethodAsync("OnBarcodesDetected", uniqueValues);
         }
         return uniqueValues;
@@ -541,6 +590,7 @@ window.codeSaverScanner = (() => {
         }
 
         drawDetectionBox(`✓ Detectados: ${newValues.join(", ")}`, "#00FF00");
+        await playDetectionBeep();
         await dotNetReference.invokeMethodAsync("OnBarcodesDetected", newValues);
     }
 
@@ -586,10 +636,12 @@ window.codeSaverScanner = (() => {
         });
     }
 
-    async function scanImage(inputElement) {
+    async function scanImage(reference, inputElement) {
         if (!(inputElement instanceof HTMLInputElement) || !inputElement.files?.length) {
             throw new Error("No s'ha seleccionat cap imatge.");
         }
+
+        dotNetReference = reference;
 
         const file = inputElement.files[0];
         const imageBitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -742,6 +794,7 @@ window.codeSaverScanner = (() => {
 
         const uniqueValues = [...new Set(detectedValues.map(normalizeDecodedBarcode))];
         if (dotNetReference && uniqueValues.length > 0) {
+            await playDetectionBeep();
             await dotNetReference.invokeMethodAsync("OnBarcodesDetected", uniqueValues);
         } else if (dotNetReference) {
             await dotNetReference.invokeMethodAsync("OnScannerStatus", "No s'ha detectat cap codi de barres a la imatge.");
@@ -900,6 +953,7 @@ window.codeSaverScanner = (() => {
         stopCapture,
         capturePhoto,
         scanImage,
-        chooseImage
+        chooseImage,
+        unlockBeep
     };
 })();

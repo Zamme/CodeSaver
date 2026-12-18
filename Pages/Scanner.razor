@@ -80,7 +80,7 @@
                     <div class="scanner-photo-actions">
                         <input @ref="savedImageInput" id="scanner-saved-image-input" type="file" accept="image/*"
                                class="scanner-image-input" @onchange="OnImageSelectedAsync" />
-                        <label for="scanner-saved-image-input" class="btn btn-primary">Carregar una fotografia</label>
+                        <label for="scanner-saved-image-input" class="btn btn-primary" @onclick="UnlockBeepAsync">Carregar una fotografia</label>
                         <p class="scanner-status">@statusMessage</p>
                     </div>
                 </div>
@@ -212,7 +212,13 @@
         await StopPhotoCaptureAsync();
         activeMode = ScannerMode.SavedPhoto;
         statusMessage = "Selecciona una fotografia guardada.";
+        await JS.InvokeVoidAsync("codeSaverScanner.unlockBeep");
         StateHasChanged();
+    }
+
+    private async Task UnlockBeepAsync()
+    {
+        await JS.InvokeVoidAsync("codeSaverScanner.unlockBeep");
     }
 
     private async Task UseCapturePhotoAsync()
@@ -222,6 +228,7 @@
         activeMode = ScannerMode.CapturePhoto;
         statusMessage = "Obrint la càmera...";
         captureStartPending = true;
+        await JS.InvokeVoidAsync("codeSaverScanner.unlockBeep");
         StateHasChanged();
     }
 
@@ -266,6 +273,7 @@
         activeMode = ScannerMode.LiveCamera;
         statusMessage = "Sol·licitant accés a la càmera...";
         liveStartPending = true;
+        await JS.InvokeVoidAsync("codeSaverScanner.unlockBeep");
         StateHasChanged();
     }
 
@@ -348,7 +356,9 @@
             statusMessage = "Analitzant la fotografia...";
             StateHasChanged();
             var imageInput = savedImageInput;
-            var values = await JS.InvokeAsync<string[]>("codeSaverScanner.scanImage", imageInput);
+            var values = dotNetReference is null
+                ? []
+                : await JS.InvokeAsync<string[]>("codeSaverScanner.scanImage", dotNetReference, imageInput);
             if (values is null || values.Length == 0)
             {
                 statusMessage = "No s'ha detectat cap codi de barres a la fotografia.";
