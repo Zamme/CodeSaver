@@ -3,7 +3,7 @@
 @inject IJSRuntime JS
 @inject NavigationManager NavigationManager
 
-<PageTitle>Escàner</PageTitle>
+<PageTitle>CodeSaver</PageTitle>
 
 <div class="scanner-container">
     @if (!string.IsNullOrEmpty(notificationMessage))
@@ -412,6 +412,10 @@
             .ToList();
         if (newlyDetected.Count == 0)
         {
+            statusMessage = uniqueValues.Count == 1
+                ? $"Codi detectat i guardat: {uniqueValues[0]}"
+                : $"{uniqueValues.Count} codis detectats i guardats";
+            StateHasChanged();
             return;
         }
 
@@ -469,7 +473,7 @@
             ? $"Codi detectat i guardat: {newlyDetected[0]}"
             : $"{newlyDetected.Count} codis detectats i guardats";
         ShowNotification(message);
-        statusMessage = "Escanejant...";
+        statusMessage = message;
         StateHasChanged();
     }
 
