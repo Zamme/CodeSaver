@@ -1,5 +1,6 @@
 .navbar-toggler {
-    background-color: rgba(255, 255, 255, 0.1);
+    border-color: #3a4438;
+    background-color: rgba(122, 201, 67, 0.08);
 }
 
 .top-row {
@@ -8,7 +9,9 @@
 }
 
 .navbar-brand {
+    color: var(--color-orange-bright) !important;
     font-size: 1.1rem;
+    font-weight: 700;
 }
 
 .bi {
@@ -43,8 +46,8 @@
     }
 
     .nav-item ::deep a {
-        color: #d7d7d7;
-        border-radius: 4px;
+        color: #bdc7b7;
+        border-radius: 8px;
         height: 2.5rem;
         display: flex;
         align-items: center;
@@ -52,13 +55,14 @@
     }
 
 .nav-item ::deep a.active {
-    background-color: rgba(255,255,255,0.37);
-    color: white;
+    background: linear-gradient(90deg, rgba(255, 159, 67, 0.22), rgba(122, 201, 67, 0.10));
+    color: var(--color-orange-bright);
+    box-shadow: inset 3px 0 0 var(--color-orange);
 }
 
 .nav-item ::deep a:hover {
-    background-color: rgba(255,255,255,0.1);
-    color: white;
+    background-color: rgba(122, 201, 67, 0.10);
+    color: #eaffde;
 }
 
 @media (min-width: 641px) {

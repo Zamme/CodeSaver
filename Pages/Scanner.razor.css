@@ -23,11 +23,11 @@
 }
 
 .scanner-notification.success {
-    background: #28a745;
+    background: #4f8f32;
 }
 
 .scanner-notification.error {
-    background: #dc3545;
+    background: #b85f2b;
 }
 
 .scanner-notification-icon {
@@ -58,7 +58,7 @@
     max-height: 60vh;
     border-radius: 12px;
     background: #000;
-    border: 1px solid #d6d5d5;
+    border: 1px solid var(--color-border);
     display: block;
 }
 
@@ -110,19 +110,19 @@
     display: flex;
     align-items: center;
     gap: 1rem;
-    border: 1px solid #d7d7d7;
+    border: 1px solid var(--color-border);
     border-radius: 12px;
-    background: #fff;
+    background: var(--color-surface);
     padding: 1rem;
     text-align: left;
-    color: inherit;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    color: var(--color-text);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
 }
 
 .scanner-mode-card:hover,
 .scanner-mode-card:focus-visible {
-    border-color: #0d6efd;
-    background: #f8fbff;
+    border-color: var(--color-orange);
+    background: #1a2118;
 }
 
 .scanner-mode-icon {
@@ -132,8 +132,8 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: #0d6efd;
-    color: #fff;
+    background: linear-gradient(135deg, var(--color-orange), #d8873d);
+    color: #15150f;
     font-size: 1.35rem;
 }
 
@@ -144,7 +144,7 @@
 }
 
 .scanner-mode-card small {
-    color: #666;
+    color: var(--color-muted);
 }
 
 .scanner-mode-header {
@@ -158,9 +158,9 @@
     min-height: 180px;
     display: grid;
     place-items: center;
-    border: 1px dashed #bbb;
+    border: 1px dashed #4a5547;
     border-radius: 12px;
-    background: #fafafa;
+    background: var(--color-surface);
     padding: 1rem;
 }
 
@@ -224,7 +224,8 @@
 
 .scanner-results {
     margin-top: 1.25rem;
-    background: #f7f7f7;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: 10px;
     padding: 1rem;
 }
@@ -241,8 +242,8 @@
 }
 
 .scanner-result-group {
-    background: #fff;
-    border: 1px solid #dcdcdc;
+    background: #171c16;
+    border: 1px solid var(--color-border);
     border-radius: 8px;
     padding: 1rem;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
@@ -250,8 +251,8 @@
 
 .scanner-group-badge {
     display: inline-block;
-    background: #007bff;
-    color: white;
+    background: var(--color-green);
+    color: #10130f;
     padding: 0.4rem 0.75rem;
     border-radius: 20px;
     font-size: 0.85rem;
@@ -267,8 +268,8 @@
 }
 
 .scanner-result-card {
-    background: #f9f9f9;
-    border: 1px solid #efefef;
+    background: #111411;
+    border: 1px solid #303830;
     border-radius: 6px;
     padding: 1rem;
     display: flex;
@@ -307,18 +308,24 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0.5rem;
-    background: #fff;
-    border-radius: 4px;
+    min-height: 220px;
+    padding: 1.25rem;
+    background: #f5f1e8;
+    border: 1px solid #d7dfd2;
+    border-radius: 8px;
 }
 
 .scanner-result-barcode img {
+    width: 100%;
     max-width: 100%;
     height: auto;
-    max-height: 180px;
-    border: 1px solid #dcdcdc;
+    max-height: 160px;
+    box-sizing: border-box;
+    padding: 0.5rem;
+    border: 0;
     border-radius: 4px;
-    background: #fff;
+    background: #f5f1e8;
+    object-fit: contain;
 }
 
 @media (max-width: 600px) {
@@ -495,18 +502,19 @@
     }
 
     .scanner-result-barcode img {
-        max-height: 150px;
+        min-height: 140px;
+        max-height: 180px;
     }
 }
 
 .scanner-numeric-code {
-    color: #2b2b2b;
+    color: var(--color-text);
 }
 
 .scanner-saved-badge {
     display: inline-block;
-    background: #28a745;
-    color: white;
+    background: var(--color-green);
+    color: #10130f;
     padding: 0.4rem 0.75rem;
     border-radius: 4px;
     font-size: 0.85rem;
@@ -515,7 +523,7 @@
 }
 
 .scanner-non-numeric {
-    color: #9c2f2f;
+    color: var(--color-orange-bright);
     font-size: 0.9rem;
 }
 
@@ -533,7 +541,8 @@
 .scanner-permission-popup {
     width: 100%;
     max-width: 460px;
-    background: #fff;
+    background: #151915;
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     padding: 1.25rem;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);

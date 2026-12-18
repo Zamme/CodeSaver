@@ -1,8 +1,32 @@
+:root {
+    --color-bg: #0a0c0b;
+    --color-surface: #121512;
+    --color-surface-2: #192019;
+    --color-border: #303830;
+    --color-text: #f4f1e8;
+    --color-muted: #abb4a8;
+    --color-orange: #ff9f43;
+    --color-orange-bright: #ffb86b;
+    --color-green: #7ac943;
+    --color-green-dark: #3f7428;
+}
+
 html, body {
+    min-height: 100%;
+    background: var(--color-bg);
+    color: var(--color-text);
+    color-scheme: dark;
     font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
+}
+
+body {
+    background:
+        radial-gradient(circle at 85% 10%, rgba(255, 159, 67, 0.06), transparent 24rem),
+        radial-gradient(circle at 15% 90%, rgba(122, 201, 67, 0.05), transparent 28rem),
+        var(--color-bg);
 }
 
 h1:focus {
@@ -10,17 +34,90 @@ h1:focus {
 }
 
 a, .btn-link {
-    color: #0071c1;
+    color: var(--color-orange-bright);
 }
 
-.btn-primary {
-    color: #fff;
-    background-color: #1b6ec2;
-    border-color: #1861ac;
+a:hover, .btn-link:hover {
+    color: #ffd09f;
+}
+
+.btn {
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+.btn-primary,
+.btn-success {
+    color: #10130f;
+    background: var(--color-orange);
+    border-color: var(--color-orange);
+}
+
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-success:hover,
+.btn-success:focus {
+    color: #10130f;
+    background: var(--color-orange-bright);
+    border-color: var(--color-orange-bright);
+}
+
+.btn-success {
+    background: var(--color-green);
+    border-color: var(--color-green);
+}
+
+.btn-success:hover,
+.btn-success:focus {
+    background: #96dc66;
+    border-color: #96dc66;
+}
+
+.btn-danger {
+    color: #17100a;
+    background: #d97932;
+    border-color: #d97932;
+}
+
+.btn-danger:hover,
+.btn-danger:focus {
+    color: #17100a;
+    background: #ed9650;
+    border-color: #ed9650;
+}
+
+.btn-secondary,
+.btn-outline-secondary {
+    color: var(--color-text);
+    background: var(--color-surface-2);
+    border-color: var(--color-border);
+}
+
+.btn-secondary:hover,
+.btn-outline-secondary:hover,
+.btn-secondary:focus,
+.btn-outline-secondary:focus {
+    color: var(--color-text);
+    background: #242d23;
+    border-color: var(--color-green);
 }
 
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+    box-shadow: 0 0 0 0.1rem var(--color-surface), 0 0 0 0.25rem rgba(255, 159, 67, 0.42);
+}
+
+.form-control,
+.form-select {
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border-color: var(--color-border);
+}
+
+.form-control:focus,
+.form-select:focus {
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border-color: var(--color-orange);
 }
 
 .content {
@@ -28,7 +125,7 @@ a, .btn-link {
 }
 
 .valid.modified:not([type=checkbox]) {
-    outline: 1px solid #26b050;
+    outline: 1px solid var(--color-green);
 }
 
 .invalid {
