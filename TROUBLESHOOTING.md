@@ -1,144 +1,84 @@
-# 🔧 Solución de Problemas
+# Resolució de problemes
 
-## ❌ "La aplicación no se ejecuta"
+## L'aplicació no s'executa
 
-### Verificar que .NET está instalado
+Comprova la SDK:
 
 ```bash
 dotnet --version
 ```
 
-Si no está instalado, descárgalo desde: https://dotnet.microsoft.com/download
+Cal .NET 10.0 SDK o superior compatible amb el projecte.
 
----
-
-## ✅ ¿Cómo sé que se está ejecutando correctamente?
-
-Cuando ejecutas `dotnet run` o `./run.sh`, deberías ver algo como:
-
-```
-Using launch settings from .../launchSettings.json...
-info: Microsoft.Hosting.Lifetime[14]
-      Now listening on: http://localhost:5289
-info: Microsoft.Hosting.Lifetime[0]
-      Application started. Press Ctrl+C to shut down.
-```
-
-Esto significa que **está funcionando correctamente**.
-
----
-
-## 🌐 URLs Correctas
-
-| Protocolo | URL | Notas |
-|-----------|-----|-------|
-| **HTTP** | `http://localhost:5289` | Acceso seguro (básico) |
-| **HTTPS** | `https://localhost:7099` | Acceso seguro (certificado de desarrollo) |
-
-> **Importante:** Las URLs correctas son **5289** (HTTP) y **7099** (HTTPS), NO 5001
-
----
-
-## 🚫 Problemas Comunes
-
-### Error: "Port already in use"
-Si el puerto 5289 ya está en uso:
+Per netejar i restaurar:
 
 ```bash
-# En Linux/macOS, encontrar el proceso:
-lsof -i :5289
-
-# Matar el proceso (reemplazar PID):
-kill -9 <PID>
-
-# O cambiar el puerto en launchSettings.json
-```
-
-### Error: "Certificate is not trusted"
-Es normal en HTTPS local. Haz clic en "Continuar" o "Avanzado" en el navegador.
-
-### No se recarga automáticamente
-Usa `dotnet watch run` en lugar de `dotnet run`
-
-### "dotnet: command not found"
-.NET no está en tu PATH. Reinstala desde:
-https://dotnet.microsoft.com/download
-
----
-
-## 📋 Verificación de la Compilación
-
-```bash
-# Compilar sin ejecutar:
-dotnet build
-
-# Compilar y limpiar primero:
-dotnet clean && dotnet build
-
-# Compilar en modo Release:
-dotnet build -c Release
-```
-
----
-
-## 🐛 Debugging
-
-### Opción 1: Desde VS Code
-1. Presiona **F5** o **Ctrl+Shift+D**
-2. Selecciona "Blazor WASM" como configuración
-3. Se abrirá automáticamente con debugging activado
-
-### Opción 2: Desde línea de comandos
-```bash
-dotnet run --configuration Debug
-```
-
----
-
-## 📂 Logs y Errores
-
-Para ver logs más detallados:
-
-```bash
-# Con información de debug:
-dotnet run --environment Development --verbose
-```
-
----
-
-## 🌍 Acceder desde otros dispositivos
-
-Si necesitas acceder desde otro PC o móvil en tu red:
-
-1. Abre `Properties/launchSettings.json`
-2. Busca `applicationUrl`
-3. Cambia `localhost` por tu IP local (ej: 192.168.1.100)
-4. Accede como: `http://192.168.1.100:5289`
-
----
-
-## 🆘 Si nada funciona
-
-Intenta estos pasos de "nuclear reset":
-
-```bash
-# 1. Ir al directorio del proyecto
-cd /path/to/BlazorApp
-
-# 2. Limpiar todo
 dotnet clean
-rm -rf bin obj
-
-# 3. Restaurar dependencias
 dotnet restore
-
-# 4. Compilar desde cero
 dotnet build
-
-# 5. Ejecutar
 dotnet run
 ```
 
----
+## El navegador no obre l'aplicació
 
-¿Aún no funciona? Revisa la consola para mensajes de error específicos y busca por el mensaje de error exacto en Google o Stack Overflow.
+Les URLs per defecte són:
+
+| Protocol | URL |
+|---|---|
+| HTTP | `http://localhost:5289` |
+| HTTPS | `https://localhost:7099` |
+
+Si el port ja està ocupat, atura el procés que el fa servir i torna a executar `dotnet run`. A Linux/macOS pots consultar els processos amb `lsof -i :5289`.
+
+## El certificat HTTPS no és de confiança
+
+És habitual amb el certificat local de desenvolupament. Accepta temporalment l'excepció al navegador i torna a obrir la pàgina.
+
+## La càmera no apareix o no dona permisos
+
+1. Revisa que el navegador té permís de càmera per a `localhost` o per al lloc de GitHub Pages.
+2. Tanca altres pàgines o aplicacions que estiguin fent servir la càmera.
+3. Torna a obrir l'aplicació i tria la càmera al desplegable.
+4. Comprova que el dispositiu té una càmera disponible i connectada.
+
+La càmera només sol funcionar en context segur: `localhost` o HTTPS.
+
+## No es detecten codis
+
+- Millora la il·luminació i evita reflexos.
+- Subjecta el codi sense desenfocament i apropa'l gradualment.
+- A la càmera en temps real, deixa el codi dins del marc uns segons.
+- Prova primer amb una foto guardada si la càmera no detecta la imatge.
+- Revisa la consola del navegador (`F12`) per errors de càrrega o permisos.
+
+## No es carreguen les biblioteques de detecció
+
+QuaggaJS, ZXing i Tesseract es carreguen des de CDNs. Comprova:
+
+- Connexió a internet.
+- Bloquejadors de contingut o política de xarxa.
+- Que no hi hagi errors CORS o de xarxa a la pestanya **Network** de les eines de desenvolupador.
+
+## Els codis guardats han desaparegut
+
+Els codis només existeixen al `localStorage` del navegador i origen concret. Es poden perdre si:
+
+- Es buida l'emmagatzematge del lloc.
+- Es fa servir el mode privat/incògnit.
+- Es canvia de navegador o de dispositiu.
+- Es canvia el domini o el camí base.
+
+## GitHub Pages mostra una pàgina buida
+
+Comprova que:
+
+- GitHub Pages està configurat amb **GitHub Actions**.
+- El workflow `Deploy CodeSaver to GitHub Pages` ha finalitzat correctament.
+- La branca configurada és `main`.
+- Les modificacions s'han pujat al repositori remot.
+
+Si una ruta interna dóna 404, fes una recàrrega completa o torna a obrir la URL publicada des de l'inici.
+
+## Executar des de VS Code
+
+Prem `Ctrl+Shift+D` i tria una configuració de depuració, o prem `Ctrl+Shift+B` per executar la tasca predeterminada.

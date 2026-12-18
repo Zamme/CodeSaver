@@ -1,131 +1,96 @@
-# CodeSaver - Blazor WASM
+# CodeSaver
 
-Este proyecto es una aplicación Blazor WebAssembly para escaneo y guardado de códigos.
+CodeSaver és una aplicació Blazor WebAssembly per detectar i guardar codis de barres i codis alfanumèrics.
 
-## Características
+## Funcionalitats
 
-✅ Menú principal centralizado y responsivo  
-✅ Pantalla de escáner con cámara/webcam y selector de cámara  
-✅ Guardado de códigos numéricos con representación en código de barras  
-✅ Página **CodisGuardats** para consultar los códigos almacenados  
-✅ Interfaz moderna con gradientes y animaciones  
-✅ Totalmente responsivo para dispositivos móviles  
-✅ Compilado y listo para ejecutar  
-✅ Configurado para ejecutarse como VS Code Task  
+- **Càmera en temps real**: selecció de càmera i detecció mentre es mostra el vídeo.
+- **Foto de la càmera**: fer una fotografia i processar-la.
+- **Foto guardada**: carregar una imatge des del dispositiu.
+- **Detecció múltiple**: processen grups de codis detectats a la mateixa imatge.
+- **Guardat local**: els codis es guarden al navegador mitjançant `localStorage`.
+- **Visualització**: cada codi guardat mostra el valor i una representació en codi de barres.
+- **Gestió**: permet esborrar un codi o tots els codis guardats.
 
-## Requisitos
+## Tecnologia
 
-- .NET 10.0 SDK o superior
-- VS Code (opcional, para ejecutar como task)
+- **.NET 10** i **Blazor WebAssembly**
+- JavaScript interop per accedir a càmera i detecció
+- QuaggaJS, ZXing JS, ZXing-WASM i BarcodeDetector quan estan disponibles
+- Tesseract.js com a lectura OCR complementària
+- Desplegament estàtic a GitHub Pages
 
-## Cómo ejecutar
+Les biblioteques carregades com a CDN es descarreguen únicament quan l'escaneig les necessita. Una connexió a internet pot ser necessària per a aquesta funcionalitat.
 
-### Opción 1: Usar Script (Recomendado)
+## Requisits
 
-#### En Linux/macOS:
+- .NET 10.0 SDK
+- Navegador modern amb suport de càmera
+- Permisos de càmera activats per al lloc web
+
+## Iniciar el projecte
+
+Des de l'arrel del projecte:
+
 ```bash
-./run.sh
+dotnet run
 ```
 
-#### En Windows:
-```bash
-run.bat
-```
+URLs configurades:
 
-### Opción 2: Usar VS Code Task
+- HTTP: `http://localhost:5289`
+- HTTPS: `https://localhost:7099`
 
-1. Abre el proyecto en VS Code
-2. Presiona `Ctrl+Shift+D` (o `Cmd+Shift+D` en macOS) para abrir el panel de Debug
-3. Haz clic en **"Ejecutar"** o presiona `F5`
-
-**Alternativa:** Presiona `Ctrl+Shift+B` para ejecutar la tarea "Blazor: Ejecutar (watch)" (tarea por defecto)
-
-### Opción 3: Línea de Comandos Manual
+Amb recàrrega automàtica:
 
 ```bash
-cd /ruta/al/proyecto/CodeSaver
 dotnet watch run
 ```
 
-## Publicar y ejecutar desde GitHub Pages
+Scripts disponibles:
 
-El proyecto incluye el workflow [deploy-pages.yml](/mnt/e6bd685b-f931-4b61-8806-5cb11171222b/Github/CodeSaver/BlazorApp/.github/workflows/deploy-pages.yml), que despliega automáticamente al hacer push a `main`.
+- Linux/macOS: `./run.sh`
+- Windows: `run.bat`
+- Totes les plataformes amb Make: `make run`
 
-Pasos en GitHub:
+Consulta [QUICK_START.md](QUICK_START.md) per a instruccions detallades i [TROUBLESHOOTING.md](TROUBLESHOOTING.md) si apareix algun problema.
 
-1. Crea un repositorio nuevo y sube este proyecto.
-2. Ve a **Settings → Pages**.
-3. En **Build and deployment**, selecciona **Source: GitHub Actions**.
-4. Haz push a `main` (o lanza manualmente el workflow).
+## Compilar i publicar
 
-La app quedará en:
-
-```
-https://<tu-usuario>.github.io/<nombre-del-repo>/
-```
-
-Para este repositorio (`Zamme/CodeSaver`), la URL esperada es:
-
-```
-https://zamme.github.io/CodeSaver/
-```
-
-Notas:
-- El primer despliegue puede tardar 1-3 minutos.
-- El workflow crea `.nojekyll` y `404.html` automáticamente para que Blazor WebAssembly funcione correctamente en GitHub Pages (incluyendo rutas internas).
-
-## Acceder a la aplicación
-
-Una vez ejecutada, abre tu navegador en:
-```
-http://localhost:5289    (HTTP)
-https://localhost:7099   (HTTPS)
-```
-
-## Tareas disponibles en VS Code
-
-Presiona `Ctrl+Shift+P` y busca "Ejecutar tarea" para acceder a:
-
-- **Blazor: Ejecutar (watch)** - Ejecuta la aplicación con recarga automática
-- **Blazor: Compilar** - Compila el proyecto
-- **Blazor: Limpiar** - Limpia compilaciones anteriores
-- **Blazor: Publicar** - Publica la aplicación para producción
-
-## Descripción de los archivos
-
-- **Pages/Home.razor** - Menú principal
-- **Pages/Home.razor.css** - Estilos CSS para el menú (diseño responsivo)
-- **Pages/Scanner.razor** - Escáner de códigos con cámara/webcam
-- **Pages/CodisGuardats.razor** - Consulta de códigos guardados
-- **wwwroot/js/barcodeScanner.js** - Lógica de cámara y detección de códigos
-- **wwwroot/js/savedCodes.js** - Persistencia local y generación de código de barras
-- **.vscode/tasks.json** - Configuración de tareas de VS Code
-- **.vscode/launch.json** - Configuración de debugging
-- **.vscode/settings.json** - Configuración del editor
-- **.vscode/extensions.json** - Extensiones recomendadas
-- **run.sh** - Script para ejecutar en Linux/macOS
-- **run.bat** - Script para ejecutar en Windows
-
-## Funcionalidad
-
-- **Botón 1** abre la pantalla de escáner.
-- Cada código detectado muestra la opción **Guardar código** cuando es numérico.
-- Los códigos guardados quedan persistidos en el navegador (localStorage) y se visualizan en **CodisGuardats** con:
-  - valor numérico
-  - imagen del código de barras
-
-## Compilación
-
-Para compilar el proyecto sin ejecutarlo:
 ```bash
 dotnet build
-```
-
-Para publicar la aplicación:
-```bash
 dotnet publish -c Release
 ```
 
----
+La publicació local queda sota `bin/Release/net10.0/publish/wwwroot/`.
 
-¡Tu aplicación Blazor WASM está lista para usar! 🚀
+## GitHub Pages
+
+El repositori desplega l'aplicació amb GitHub Actions quan hi ha un push a `main`.
+
+- Workflow: `.github/workflows/deploy-pages.yml`
+- Aplicació publicada: `https://zamme.github.io/CodeSaver/`
+
+Per habilitar-ho al repositori:
+
+1. Vés a **Settings → Pages**.
+2. A **Build and deployment**, tria **GitHub Actions**.
+3. Fes un push a `main` o executa el workflow manualment.
+
+El workflow calcula el camí base del repositori, publica la versió Release i crea els fitxers `.nojekyll` i `404.html` necessaris perquè les rutes de Blazor WebAssembly funcionin.
+
+## Estructura principal
+
+| Fitxer o carpeta | Descripció |
+|---|---|
+| `Pages/Home.razor` | Menú principal |
+| `Pages/Scanner.razor` | Modes d'escaneig i gestió dels codis detectats |
+| `Pages/CodisGuardats.razor` | Consulta i eliminació dels codis guardats |
+| `wwwroot/js/barcodeScanner.js` | Càmera, detecció, OCR i processament d'imatges |
+| `wwwroot/js/savedCodes.js` | Persistència amb `localStorage` i generació d'imatges |
+| `.github/workflows/deploy-pages.yml` | Desplegament automàtic a GitHub Pages |
+| `.vscode/tasks.json` | Tasques de compilació i execució |
+
+## Privacitat i dades
+
+Les imatges i codis es processen al navegador. Els codis detectats es guarden al navegador del dispositiu i no s'envien a cap servidor propi. L'eliminació dels codis o les dades del lloc elimina aquestes dades locals.
